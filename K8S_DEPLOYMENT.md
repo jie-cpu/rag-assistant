@@ -88,6 +88,13 @@ kubectl apply -f k8s/secret.yaml -n rag-k8s
 # Deploy ConfigMap
 kubectl apply -f k8s/configmap.yaml -n rag-k8s
 
+# Deploy Weaviate vector database
+kubectl apply -f k8s/weaviate-deployment.yaml -n rag-k8s
+kubectl apply -f k8s/weaviate-service.yaml -n rag-k8s
+
+# Wait for Weaviate to be ready
+kubectl wait --for=condition=ready pod -l app=weaviate -n rag-k8s --timeout=300s
+
 # Deploy backend
 kubectl apply -f k8s/backend-deployment.yaml -n rag-k8s
 kubectl apply -f k8s/backend-service.yaml -n rag-k8s
@@ -171,6 +178,24 @@ kubectl rollout status deployment/rag-backend -n rag-k8s
 ```
 
 ## Troubleshooting
+
+### Weaviate Database Issues
+
+```bash
+# Check Weaviate status
+kubectl get pods -l app=weaviate -n rag-k8s
+
+# Check Weaviate logs
+kubectl logs -f deployment/weaviate -n rag-k8s
+
+# Test Weaviate connectivity
+kubectl run -it --rm debug --image=curlimages/curl --restart=Never -- curl http://weaviate:8080/v1/.well-known/ready
+```
+
+**Note**: The current Weaviate deployment uses `emptyDir` for persistence, which means data is lost when the pod is restarted. For production, consider:
+- Using a PersistentVolumeClaim (PVC) with a cloud storage class
+- Configuring Weaviate with a backup strategy
+- Using a managed vector database service (e.g., Weaviate Cloud, Pinecone)
 
 ### Pods Not Starting
 

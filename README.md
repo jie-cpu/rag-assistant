@@ -72,8 +72,8 @@ This project is a **Hybrid Retrieval System** that combines:
 │                                   │                         │
 │                                   ▼                         │
 │                          ┌──────────────┐                   │
+│                          │   Weaviate   │                   │
 │                          │ Vector Store │                   │
-│                          │  (In-memory) │                   │
 │                          └──────────────┘                   │
 │                                   │                         │
 │                    ┌──────────────┴──────────────┐         │
@@ -89,7 +89,7 @@ This project is a **Hybrid Retrieval System** that combines:
 
 - **Frontend**: Next.js 14 + Tailwind CSS (User Interface)
 - **Backend**: FastAPI + LlamaIndex (API Server)
-- **Vector Store**: In-memory document embeddings
+- **Vector Store**: Weaviate (Persistent vector database for Kubernetes)
 - **Embedding Model**: BAAI/bge-small-en-v1.5 (HuggingFace)
 - **LLM**: Google Gemini / Claude (Optional, for RAG mode)
 - **Orchestration**: Kubernetes (Deployment, Service, ConfigMap)
@@ -125,7 +125,10 @@ rag-k8s/
 │   ├── backend-service.yaml     # Backend service
 │   ├── frontend-deployment.yaml # Frontend deployment
 │   ├── frontend-service.yaml    # Frontend service
-│   └── configmap.yaml           # Configuration
+│   ├── weaviate-deployment.yaml # Weaviate vector database
+│   ├── weaviate-service.yaml    # Weaviate service
+│   ├── configmap.yaml           # Configuration
+│   └── secret.yaml              # API secrets
 │
 ├── docker-compose.yml           # Local development
 └── README.md
@@ -218,6 +221,10 @@ kubectl create namespace rag-k8s
 
 # Deploy ConfigMap
 kubectl apply -f k8s/configmap.yaml -n rag-k8s
+
+# Deploy Weaviate vector database
+kubectl apply -f k8s/weaviate-deployment.yaml -n rag-k8s
+kubectl apply -f k8s/weaviate-service.yaml -n rag-k8s
 
 # Deploy backend
 kubectl apply -f k8s/backend-deployment.yaml -n rag-k8s

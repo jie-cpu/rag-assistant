@@ -2,10 +2,12 @@
 
 from pathlib import Path
 from typing import Callable, Optional
-from llama_index.core import VectorStoreIndex, SimpleDirectoryReader, Settings
+from llama_index.core import VectorStoreIndex, SimpleDirectoryReader, Settings, StorageContext
 from llama_index.llms.anthropic import Anthropic
 from llama_index.llms.gemini import Gemini
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.vector_stores.weaviate import WeaviateVectorStore
+import weaviate
 
 from ..config import settings
 from ..utils.pdf_processor import (
@@ -74,16 +76,16 @@ class RAGService:
         progress_callback: Optional[Callable[[int, str], None]] = None
     ):
         """Build a RAG index from documents
-        
+
         Args:
             documents_path: Path to documents directory
-        
+
         Returns:
             Vector index for RAG system
         """
         documents_path = Path(documents_path)
         self._report_progress(progress_callback, 5, "Preparing documents")
-        
+
         # Pre-process PDFs to TXT
         pdf_files = list(documents_path.glob("*.pdf"))
         for i, pdf_file in enumerate(pdf_files, start=1):
@@ -108,22 +110,37 @@ class RAGService:
                     progress,
                     f"Preprocessed {i}/{len(pdf_files)} PDF files"
                 )
-        
+
         # Load documents
         self._report_progress(progress_callback, 45, "Loading documents")
         documents = SimpleDirectoryReader(
             str(documents_path), recursive=True, required_exts=[".txt", ".md", ".docx"]
         ).load_data()
-        
+
         if not documents:
             raise ValueError(f"No documents found in {documents_path}")
-        
+
         # Create vector index
         self._init_settings()
         self._report_progress(progress_callback, 65, "Building vector index")
-        index = VectorStoreIndex.from_documents(
-            documents, embed_model=self._get_embed_model(), show_progress=True
-        )
+
+        if settings.USE_WEAVIATE:
+            # Use Weaviate as vector store
+            weaviate_client = weaviate.Client(settings.WEAVIATE_URL)
+            vector_store = WeaviateVectorStore(weaviate_client=weaviate_client, index_name="RagDocuments")
+            storage_context = StorageContext.from_defaults(vector_store=vector_store)
+            index = VectorStoreIndex.from_documents(
+                documents,
+                storage_context=storage_context,
+                embed_model=self._get_embed_model(),
+                show_progress=True
+            )
+        else:
+            # Use in-memory vector store
+            index = VectorStoreIndex.from_documents(
+                documents, embed_model=self._get_embed_model(), show_progress=True
+            )
+
         self._report_progress(progress_callback, 100, "Build complete")
         return index
     

@@ -31,6 +31,12 @@ class Settings:
     CHUNK_SIZE = 1024
     CHUNK_OVERLAP = 50
     SIMILARITY_TOP_K = 3
+
+    # Vector Database (Weaviate)
+    WEAVIATE_HOST = os.getenv("WEAVIATE_HOST", "localhost")
+    WEAVIATE_PORT = int(os.getenv("WEAVIATE_PORT", 8080))
+    WEAVIATE_URL = f"http://{WEAVIATE_HOST}:{WEAVIATE_PORT}"
+    USE_WEAVIATE = os.getenv("USE_WEAVIATE", "False").lower() == "true"
     
     # Server
     HOST = os.getenv("HOST", "0.0.0.0")

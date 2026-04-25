@@ -33,6 +33,21 @@ spec:
             configMapKeyRef:
               name: rag-config
               key: PORT
+        - name: USE_WEAVIATE
+          valueFrom:
+            configMapKeyRef:
+              name: rag-config
+              key: USE_WEAVIATE
+        - name: WEAVIATE_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: rag-config
+              key: WEAVIATE_HOST
+        - name: WEAVIATE_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: rag-config
+              key: WEAVIATE_PORT
         - name: GEMINI_API_KEY
           valueFrom:
             secretKeyRef:
