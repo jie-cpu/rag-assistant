@@ -18,14 +18,18 @@ async def query_rag(request: QueryRequest, rag_service: RAGService = Depends(bui
                 status_code=400,
                 detail="RAG index not built yet. Please build first."
             )
-        
-        # Query using selected LLM provider
+
+        # Determine mode (default to "rag")
+        mode = request.mode if request.mode in ["rag", "semantic_search"] else "rag"
+
+        # Query using selected mode and LLM provider
         result = rag_service.query(
             build._rag_index,
             request.question,
+            mode=mode,
             llm_provider=request.selected_llm_provider(),
         )
-        
+
         return QueryResponse(**result)
     except HTTPException:
         raise

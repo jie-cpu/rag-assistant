@@ -7,6 +7,7 @@ from typing import Optional, List
 class QueryRequest(BaseModel):
     """Query request model"""
     question: str
+    mode: Optional[str] = "rag"  # "rag" or "semantic_search"
     llm_provider: Optional[str] = None
     model: Optional[str] = None
 

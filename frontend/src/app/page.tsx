@@ -19,6 +19,7 @@ export default function Home() {
   >([])
   const [activeTab, setActiveTab] = useState<'answer' | 'sources'>('answer')
   const [loading, setLoading] = useState(false)
+  const [mode, setMode] = useState<'rag' | 'semantic_search'>('rag')
   const [llmProvider, setLlmProvider] = useState('claude')
   const [message, setMessage] = useState('')
   const [dragOver, setDragOver] = useState(false)
@@ -129,7 +130,11 @@ export default function Home() {
     setActiveTab('answer')
 
     try {
-      const res = await axiosInstance.post(`/api/query`, { question, llm_provider: llmProvider })
+      const payload: any = { question, mode }
+      if (mode === 'rag') {
+        payload.llm_provider = llmProvider
+      }
+      const res = await axiosInstance.post(`/api/query`, payload)
       setAnswer(res.data.answer)
       setSources(res.data.sources || [])
     } catch (err: any) {
@@ -146,10 +151,10 @@ export default function Home() {
         {/* Header */}
         <div className="text-center mb-12 space-y-4">
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900">
-            📄 RAG Q&A
+            � Hybrid RAG Q&A
           </h1>
           <p className="text-lg md:text-xl text-gray-600">
-            Ask questions about your documents powered by AI
+            Semantic Search & RAG for intelligent document queries
           </p>
           <div className="flex justify-center items-center gap-3">
             <div
@@ -318,17 +323,52 @@ export default function Home() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  Answer Model
+                  Query Mode
                 </label>
-                <select
-                  value={llmProvider}
-                  onChange={(e) => setLlmProvider(e.target.value)}
-                  className="input-field"
-                >
-                  <option value="claude">Claude (Anthropic)</option>
-                  <option value="gemini">Gemini (Google)</option>
-                </select>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setMode('rag')}
+                    className={`flex-1 px-4 py-2 rounded-lg font-semibold transition ${
+                      mode === 'rag'
+                        ? 'bg-gray-900 text-white'
+                        : 'bg-white text-gray-700 border'
+                    }`}
+                  >
+                    🤖 RAG (with LLM)
+                  </button>
+                  <button
+                    onClick={() => setMode('semantic_search')}
+                    className={`flex-1 px-4 py-2 rounded-lg font-semibold transition ${
+                      mode === 'semantic_search'
+                        ? 'bg-gray-900 text-white'
+                        : 'bg-white text-gray-700 border'
+                    }`}
+                  >
+                    🔍 Semantic Search
+                  </button>
+                </div>
+                <p className="text-xs text-gray-500 mt-2">
+                  {mode === 'rag'
+                    ? 'Uses LLM to generate answers from retrieved context'
+                    : 'Returns relevant document chunks without LLM generation'}
+                </p>
               </div>
+
+              {mode === 'rag' && (
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Answer Model
+                  </label>
+                  <select
+                    value={llmProvider}
+                    onChange={(e) => setLlmProvider(e.target.value)}
+                    className="input-field"
+                  >
+                    <option value="claude">Claude (Anthropic)</option>
+                    <option value="gemini">Gemini (Google)</option>
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">

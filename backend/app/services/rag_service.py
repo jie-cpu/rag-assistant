@@ -127,17 +127,45 @@ class RAGService:
         self._report_progress(progress_callback, 100, "Build complete")
         return index
     
-    def query(self, index, question: str, llm_provider: str = "claude"):
+    def query(self, index, question: str, mode: str = "rag", llm_provider: str = "claude"):
         """Query the RAG system
-        
+
         Args:
             index: RAG vector index
             question: Question to ask
-            llm_provider: LLM choice - "claude" or "gemini"
-        
+            mode: Query mode - "rag" (with LLM) or "semantic_search" (retrieval only)
+            llm_provider: LLM choice - "claude" or "gemini" (only used in rag mode)
+
         Returns:
             Answer and source metadata from RAG system
         """
+        # Semantic search mode - retrieval only, no LLM
+        if mode == "semantic_search":
+            retriever = index.as_retriever(similarity_top_k=settings.SIMILARITY_TOP_K)
+            nodes = retriever.retrieve(question)
+            sources = []
+            for node_with_score in nodes:
+                node = node_with_score.node
+                content = ""
+                if hasattr(node, "get_content"):
+                    content = node.get_content()
+                elif hasattr(node, "text"):
+                    content = node.text
+                content = (content or "").strip()
+                if len(content) > 800:
+                    content = content[:800] + "..."
+                metadata = getattr(node, "metadata", {}) or {}
+                file_name = metadata.get("file_name") or metadata.get("filename") or metadata.get("source")
+                sources.append(
+                    {
+                        "content": content,
+                        "score": node_with_score.score,
+                        "file_name": file_name,
+                    }
+                )
+            return {"answer": "", "sources": sources}
+
+        # RAG mode - retrieval + generation with LLM
         query_engine = index.as_query_engine(
             llm=self._get_llm(llm_provider),
             similarity_top_k=settings.SIMILARITY_TOP_K,

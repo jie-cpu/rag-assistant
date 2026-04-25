@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+  namespace: rag-k8s
+data:
+  DEBUG: "False"
+  PORT: "8080"
+  EMBEDDING_MODEL: "BAAI/bge-small-en-v1.5"
+  CHUNK_SIZE: "1024"
+  CHUNK_OVERLAP: "50"
+  SIMILARITY_TOP_K: "3"

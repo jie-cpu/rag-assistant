@@ -1,40 +1,106 @@
-# RAG Document Q&A
+# 🚀 Hybrid RAG + Kubernetes Project
 
-A production-style RAG (Retrieval-Augmented Generation) application for intelligent document question-answering.
+## 📌 Project Overview
+
+This project is a **Hybrid Retrieval System** that combines:
+
+- 🔍 Semantic Search (no LLM)
+- 🤖 RAG (Retrieval-Augmented Generation with LLM)
+- ☁️ Cloud-native deployment using Kubernetes
+- 📦 Containerization with Docker
+- ☁️ Deployment on Google Cloud Platform / AWS
+
+---
+
+## 🎯 Goals
+
+- Demonstrate **Kubernetes (K8s)** skills
+- Show **cloud deployment experience**
+- Build a **real-world AI system**
+- Combine **ML + Backend + DevOps**
+
+---
+
+## 🧠 System Modes
+
+### 1️⃣ Semantic Search Mode (No LLM)
+
+- Input: user query
+- Process:
+  - Convert query → embedding
+  - Search in vector database
+- Output:
+  - Top-K relevant document chunks
+
+👉 No generation, only retrieval
+
+---
+
+### 2️⃣ RAG Mode (With LLM)
+
+- Input: user query
+- Process:
+  - Retrieve relevant chunks
+  - Send chunks + query to LLM
+- Output:
+  - Generated answer
+
+👉 Combines retrieval + generation
+
+---
+
+## 🏗️ Tech Stack
 
 - **Backend**: FastAPI + LlamaIndex
 - **Frontend**: Next.js 14 + Tailwind CSS
 - **Embedding Model**: `BAAI/bge-small-en-v1.5` (HuggingFace)
-- **LLM Providers**: Google Gemini (currently), Claude/Anthropic (optional)
+- **LLM Providers**: Google Gemini, Claude/Anthropic
+- **Orchestration**: Kubernetes (K8s)
+- **Containerization**: Docker
+- **Cloud Platform**: GCP / AWS
 
-## 🚀 Live Demo
-- **Frontend**: https://rag-frontend-z3ojs3azpa-ey.a.run.app
-- **Backend API**: https://rag-backend-z3ojs3azpa-ey.a.run.app
-- **Health Check**: https://rag-backend-z3ojs3azpa-ey.a.run.app/api/health
+## 🧱 System Architecture
 
-## 📍 Deployment Location
-- **Cloud Platform**: Google Cloud Platform (GCP)
-- **Service**: Cloud Run
-- **Project ID**: `rag-jackpeng-20260420`
-- **Region**: `europe-west3`
-- **Frontend Service**: `rag-frontend`
-- **Backend Service**: `rag-backend`
+```
+┌─────────────────────────────────────────────────────────────┐
+│                     Kubernetes Cluster                      │
+│                                                              │
+│  ┌──────────────┐         ┌──────────────┐                 │
+│  │   Frontend   │────────▶│   Backend    │                 │
+│  │  (Next.js)   │         │  (FastAPI)   │                 │
+│  └──────────────┘         └──────────────┘                 │
+│                                   │                         │
+│                                   ▼                         │
+│                          ┌──────────────┐                   │
+│                          │ Vector Store │                   │
+│                          │  (In-memory) │                   │
+│                          └──────────────┘                   │
+│                                   │                         │
+│                    ┌──────────────┴──────────────┐         │
+│                    ▼                             ▼         │
+│           ┌──────────────┐              ┌──────────────┐   │
+│           │  Embedding   │              │     LLM      │   │
+│           │    Model     │              │  (Optional)  │   │
+│           └──────────────┘              └──────────────┘   │
+└─────────────────────────────────────────────────────────────┘
+```
 
-Production endpoints:
-- Frontend: https://rag-frontend-z3ojs3azpa-ey.a.run.app
-- Backend: https://rag-backend-z3ojs3azpa-ey.a.run.app
+### Architecture Components
 
-## ✨ Features
-- 📤 Upload documents (PDF, TXT, DOCX, MD)
-- 🔍 Build vector search index from uploaded files
-- ❓ Ask natural language questions against your documents
-- 💬 Get answers with source citations and similarity scores
-- 🔄 Switch between LLM models at query time
-- 🎯 Responsive UI with real-time progress tracking
+- **Frontend**: Next.js 14 + Tailwind CSS (User Interface)
+- **Backend**: FastAPI + LlamaIndex (API Server)
+- **Vector Store**: In-memory document embeddings
+- **Embedding Model**: BAAI/bge-small-en-v1.5 (HuggingFace)
+- **LLM**: Google Gemini / Claude (Optional, for RAG mode)
+- **Orchestration**: Kubernetes (Deployment, Service, ConfigMap)
+- **Container Runtime**: Docker
+
+---
 
 ## 📁 Project Structure
+
 ```text
-RAG/
+rag-k8s/
 ├── backend/                     # FastAPI service
 │   ├── app/
 │   │   ├── api/endpoints/       # upload, build, query endpoints
@@ -54,10 +120,33 @@ RAG/
 │   ├── tailwind.config.js
 │   └── package.json
 │
-├── cloudbuild.yaml              # GCP Cloud Build configuration
+├── k8s/                         # Kubernetes manifests
+│   ├── backend-deployment.yaml  # Backend deployment
+│   ├── backend-service.yaml     # Backend service
+│   ├── frontend-deployment.yaml # Frontend deployment
+│   ├── frontend-service.yaml    # Frontend service
+│   └── configmap.yaml           # Configuration
+│
 ├── docker-compose.yml           # Local development
 └── README.md
 ```
+
+---
+
+## ✨ Features
+
+- 📤 Upload documents (PDF, TXT, DOCX, MD)
+- 🔍 Build vector search index from uploaded files
+- ❓ Ask natural language questions against your documents
+- 🔀 **Dual Mode Operation**:
+  - 🔍 **Semantic Search Mode**: Fast retrieval without LLM
+  - 🤖 **RAG Mode**: Enhanced answers with LLM generation
+- 💬 Get answers with source citations and similarity scores
+- 🔄 Switch between LLM models at query time
+- 🎯 Responsive UI with real-time progress tracking
+- ☸️ Kubernetes-ready deployment manifests
+
+---
 
 ## 🛠️ Local Development
 
@@ -85,58 +174,94 @@ DEBUG=False
 PORT=8080
 ```
 
-## 🌐 Cloud Deployment (GCP Cloud Run)
+## ☸️ Kubernetes Deployment
 
 ### Prerequisites
-- GCP Project with Cloud Run enabled
-- Gemini API key stored in GCP Secret Manager
-- gcloud CLI installed and authenticated
+- Kubernetes cluster (GKE, EKS, or local minikube/kind)
+- kubectl configured to communicate with your cluster
+- Docker installed for building images
+- Container registry (GCR, ECR, or Docker Hub)
 
-### Deploy Backend
+### Build and Push Docker Images
+
+#### For GCP (Google Container Registry)
 ```bash
-gcloud run deploy rag-backend \
-  --source backend \
-  --region europe-west3 \
-  --allow-unauthenticated \
-  --cpu 4 \
-  --memory 8Gi \
-  --concurrency 1 \
-  --timeout 900 \
-  --port 8080 \
-  --set-env-vars DEBUG=False \
-  --set-secrets GEMINI_API_KEY=gemini-api-key:latest
+# Build and push backend
+docker build -t gcr.io/PROJECT_ID/rag-backend:latest backend/
+gcloud auth configure-docker
+docker push gcr.io/PROJECT_ID/rag-backend:latest
+
+# Build and push frontend
+docker build -t gcr.io/PROJECT_ID/rag-frontend:latest frontend/
+docker push gcr.io/PROJECT_ID/rag-frontend:latest
 ```
 
-### Deploy Frontend
+#### For AWS (Elastic Container Registry)
 ```bash
-gcloud run deploy rag-frontend \
-  --source frontend \
-  --region europe-west3 \
-  --allow-unauthenticated \
-  --cpu 1 \
-  --memory 1Gi \
-  --concurrency 5 \
-  --timeout 300 \
-  --port 3000
+# Login to ECR
+aws ecr get-login-password --region REGION | docker login --username AWS --password-stdin ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com
+
+# Build and push backend
+docker build -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-backend:latest backend/
+docker push ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-backend:latest
+
+# Build and push frontend
+docker build -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-frontend:latest frontend/
+docker push ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-frontend:latest
 ```
 
-### Frontend-Backend Routing (Production)
-- Frontend calls same-origin APIs (`/api/*`) from browser code.
-- `frontend/next.config.js` rewrites `/api/:path*` to backend HTTPS:
-  - `https://rag-backend-z3ojs3azpa-ey.a.run.app/api/:path*`
-- This avoids browser CORS and mixed-content issues.
-
-### Automatic Deployment with Cloud Build
-Every push to `main` branch triggers automatic deployment:
+### Deploy to Kubernetes
 
 ```bash
-git add .
-git commit -m "Your changes"
-git push origin main
+# Create namespace
+kubectl create namespace rag-k8s
+
+# Deploy ConfigMap
+kubectl apply -f k8s/configmap.yaml -n rag-k8s
+
+# Deploy backend
+kubectl apply -f k8s/backend-deployment.yaml -n rag-k8s
+kubectl apply -f k8s/backend-service.yaml -n rag-k8s
+
+# Deploy frontend
+kubectl apply -f k8s/frontend-deployment.yaml -n rag-k8s
+kubectl apply -f k8s/frontend-service.yaml -n rag-k8s
 ```
 
-Configuration is in `cloudbuild.yaml` — see Cloud Build triggers at:
-https://console.cloud.google.com/cloud-build/triggers?project=rag-jackpeng-20260420
+### Access the Application
+
+```bash
+# Get frontend service URL
+kubectl get svc rag-frontend -n rag-k8s
+
+# If using LoadBalancer, access via external IP
+# If using NodePort, access via <NodeIP>:<NodePort>
+# If using minikube, use: minikube service rag-frontend -n rag-k8s
+```
+
+### Scale the Application
+
+```bash
+# Scale backend
+kubectl scale deployment rag-backend --replicas=3 -n rag-k8s
+
+# Scale frontend
+kubectl scale deployment rag-frontend --replicas=2 -n rag-k8s
+```
+
+### View Logs
+
+```bash
+# Backend logs
+kubectl logs -f deployment/rag-backend -n rag-k8s
+
+# Frontend logs
+kubectl logs -f deployment/rag-frontend -n rag-k8s
+```
+
+---
+
+## 🌐 Cloud Deployment (GCP Cloud Run) - Legacy
 
 ## 📡 API Endpoints
 
@@ -150,13 +275,42 @@ https://console.cloud.google.com/cloud-build/triggers?project=rag-jackpeng-20260
 | `POST` | `/api/query` | Ask question to RAG system |
 | `GET` | `/api/health` | Health check + RAG readiness |
 
-### Query Example
+### Query Parameters
+
+The `/api/query` endpoint accepts the following parameters:
+
+```json
+{
+  "question": "What is this document about?",
+  "mode": "rag",           // "rag" or "semantic_search"
+  "llm_provider": "gemini" // "gemini", "anthropic", or null (for semantic_search)
+}
+```
+
+- **mode**: `"rag"` (default) - Uses LLM to generate answers
+- **mode**: `"semantic_search"` - Returns only relevant document chunks without LLM generation
+- **llm_provider**: Required when mode is `"rag"`, ignored when mode is `"semantic_search"`
+
+### Query Examples
+
+#### RAG Mode (with LLM)
 ```bash
-curl -X POST https://rag-frontend-z3ojs3azpa-ey.a.run.app/api/query \
+curl -X POST http://localhost:8000/api/query \
   -H "Content-Type: application/json" \
   -d '{
     "question": "What is this document about?",
+    "mode": "rag",
     "llm_provider": "gemini"
+  }'
+```
+
+#### Semantic Search Mode (no LLM)
+```bash
+curl -X POST http://localhost:8000/api/query \
+  -H "Content-Type: application/json" \
+  -d '{
+    "question": "What is this document about?",
+    "mode": "semantic_search"
   }'
 ```
 
@@ -180,12 +334,44 @@ Note: In production, browser traffic is routed through frontend same-origin `/ap
 
 ## 🔐 Security
 
-- **API Keys**: Stored in GCP Secret Manager (not in code)
+- **API Keys**: Stored in Kubernetes Secrets or cloud secret managers
 - **CORS**: Backend currently allows all origins; frontend uses same-origin `/api/*` proxy in production
 - **Unauthenticated**: Currently allows public access
 - **Rate Limiting**: Recommended to add for production
+- **Network Policies**: Configure Kubernetes Network Policies for cluster security
 
 ## 🐛 Troubleshooting
+
+### Kubernetes Deployment Issues
+
+#### Pods not starting
+```bash
+# Check pod status
+kubectl get pods -n rag-k8s
+
+# Check pod logs
+kubectl logs <pod-name> -n rag-k8s
+
+# Describe pod for events
+kubectl describe pod <pod-name> -n rag-k8s
+```
+
+#### Service not accessible
+```bash
+# Check service endpoints
+kubectl get endpoints -n rag-k8s
+
+# Check service configuration
+kubectl describe svc <service-name> -n rag-k8s
+
+# Test connectivity from within cluster
+kubectl run -it --rm debug --image=curlimages/curl --restart=Never -- curl http://rag-backend:8080/api/health
+```
+
+#### Image pull errors
+- Ensure images are pushed to the correct registry
+- Check image pull secrets if using private registry
+- Verify image tags match deployment configuration
 
 ### Backend won't start on Cloud Run
 - Check CPU quota: `gcloud compute project-info describe --project=PROJECT_ID`
