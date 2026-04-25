@@ -1,0 +1,39 @@
+"""Application configuration"""
+
+import os
+from pathlib import Path
+
+class Settings:
+    """Application settings"""
+    
+    # App
+    APP_NAME = "RAG Document Q&A System"
+    APP_VERSION = "1.0.0"
+    DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+    
+    # Paths
+    PROJECT_ROOT = Path(os.getenv("PROJECT_ROOT", Path(__file__).resolve().parents[2]))
+    UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(PROJECT_ROOT / "uploaded_files")))
+    EMBEDDINGS_CACHE = Path(os.getenv("EMBEDDINGS_CACHE", str(PROJECT_ROOT / "embeddings_cache")))
+    
+    # API Keys
+    ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    
+    # CORS Origins
+    CORS_ORIGINS = [
+        "https://rag-frontend-z3ojs3azpa-ey.a.run.app",
+        "http://localhost:3000",
+    ]
+    
+    # RAG Config
+    EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+    CHUNK_SIZE = 1024
+    CHUNK_OVERLAP = 50
+    SIMILARITY_TOP_K = 3
+    
+    # Server
+    HOST = os.getenv("HOST", "0.0.0.0")
+    PORT = int(os.getenv("PORT", 8080))
+
+settings = Settings()
