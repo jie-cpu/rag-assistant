@@ -45,15 +45,18 @@ async def build_rag_index(rag_service: RAGService = Depends(get_rag_service)):
             _build_progress = percent
             _build_message = message
 
-        _rag_index = await asyncio.to_thread(
+        # Run build in thread pool and ensure index is stored
+        index = await asyncio.to_thread(
             rag_service.build,
             str(settings.UPLOAD_DIR),
             _on_progress,
         )
+        _rag_index = index  # Explicitly store the index
 
         _build_status = "idle"
         _build_progress = 100
         _build_message = "Build complete"
+        print(f"DEBUG: Index built and stored in global variable")
         return BuildResponse(
             status="success",
             message=f"RAG index built with {len(files)} file(s)"

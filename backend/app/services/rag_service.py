@@ -3,11 +3,12 @@
 from pathlib import Path
 from typing import Callable, Optional
 from llama_index.core import VectorStoreIndex, SimpleDirectoryReader, Settings, StorageContext
-from llama_index.llms.anthropic import Anthropic
-from llama_index.llms.gemini import Gemini
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-from llama_index.vector_stores.weaviate import WeaviateVectorStore
-import weaviate
+from llama_index.vector_stores.postgres import PGVectorStore
+from llama_index.core.embeddings import resolve_embed_model
+from openai import OpenAI as OpenAI_Client
+import sqlalchemy
+import google.generativeai as genai
 
 from ..config import settings
 from ..utils.pdf_processor import (
@@ -27,39 +28,10 @@ class RAGService:
     
     def _init_settings(self):
         """Initialize global settings"""
-        Settings.embed_model = self._get_embed_model()
+        Settings.embed_model = resolve_embed_model("local:BAAI/bge-small-en-v1.5")
         Settings.chunk_size = settings.CHUNK_SIZE
         Settings.chunk_overlap = settings.CHUNK_OVERLAP
-    
-    def _get_embed_model(self):
-        """Get or initialize embedding model (lazy load)"""
-        if self._embed_model is None:
-            self._embed_model = HuggingFaceEmbedding(
-                model_name=settings.EMBEDDING_MODEL,
-                cache_folder=str(settings.EMBEDDINGS_CACHE),
-                trust_remote_code=True,
-            )
-        return self._embed_model
-    
-    def _get_llm(self, llm_provider: str = "claude"):
-        """Get an LLM instance
-        
-        Args:
-            llm_provider: Choice of model - "claude" or "gemini"
-        
-        Returns:
-            LLM instance
-        """
-        if llm_provider.lower() == "gemini":
-            return Gemini(
-                api_key=settings.GEMINI_API_KEY,
-                model_name="gemini-2.5-flash-lite",
-            )
-        else:  # Default to Claude
-            return Anthropic(
-                api_key=settings.ANTHROPIC_API_KEY,
-                model="claude-opus-4-5-20251101"
-            )
+        # LLM will be set per-query, not globally
     
     @staticmethod
     def _report_progress(
@@ -69,6 +41,33 @@ class RAGService:
     ):
         if progress_callback:
             progress_callback(max(0, min(100, int(percent))), message)
+
+    def _call_llm(self, question: str, context: str, provider: str = "deepseek") -> str:
+        """Call LLM API directly without llama-index wrappers"""
+        if provider == "deepseek":
+            if not settings.DEEPSEEK_API_KEY:
+                raise ValueError("DEEPSEEK_API_KEY not set")
+            client = OpenAI_Client(
+                api_key=settings.DEEPSEEK_API_KEY,
+                base_url="https://api.deepseek.com/v1"
+            )
+            prompt = f"Context: {context}\n\nQuestion: {question}\n\nAnswer:"
+            response = client.chat.completions.create(
+                model="deepseek-chat",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.7
+            )
+            return response.choices[0].message.content
+        elif provider == "gemini":
+            if not settings.GEMINI_API_KEY:
+                raise ValueError("GEMINI_API_KEY not set")
+            genai.configure(api_key=settings.GEMINI_API_KEY)
+            model = genai.GenerativeModel('gemini-2.5-flash-lite')
+            prompt = f"Context: {context}\n\nQuestion: {question}\n\nAnswer:"
+            response = model.generate_content(prompt)
+            return response.text
+        else:
+            raise ValueError(f"Unknown LLM provider: {provider}. Supported: deepseek, gemini")
 
     def build(
         self,
@@ -124,34 +123,41 @@ class RAGService:
         self._init_settings()
         self._report_progress(progress_callback, 65, "Building vector index")
 
-        if settings.USE_WEAVIATE:
-            # Use Weaviate as vector store
-            weaviate_client = weaviate.Client(settings.WEAVIATE_URL)
-            vector_store = WeaviateVectorStore(weaviate_client=weaviate_client, index_name="RagDocuments")
+        if settings.USE_POSTGRES:
+            # Use PostgreSQL with pgvector as vector store
+            vector_store = PGVectorStore.from_params(
+                database=settings.POSTGRES_DB,
+                host=settings.POSTGRES_HOST,
+                port=settings.POSTGRES_PORT,
+                user=settings.POSTGRES_USER,
+                password=settings.POSTGRES_PASSWORD,
+                table_name="rag_documents",
+                embed_dim=384,  # BAAI/bge-small-en-v1.5 dimension
+            )
             storage_context = StorageContext.from_defaults(vector_store=vector_store)
             index = VectorStoreIndex.from_documents(
                 documents,
                 storage_context=storage_context,
-                embed_model=self._get_embed_model(),
-                show_progress=True
+                show_progress=True,
+                llm=None  # Explicitly disable LLM during index creation
             )
         else:
             # Use in-memory vector store
             index = VectorStoreIndex.from_documents(
-                documents, embed_model=self._get_embed_model(), show_progress=True
+                documents, show_progress=True, llm=None
             )
 
         self._report_progress(progress_callback, 100, "Build complete")
         return index
     
-    def query(self, index, question: str, mode: str = "rag", llm_provider: str = "claude"):
+    def query(self, index, question: str, mode: str = "semantic_search", llm_provider: str = None):
         """Query the RAG system
 
         Args:
             index: RAG vector index
             question: Question to ask
             mode: Query mode - "rag" (with LLM) or "semantic_search" (retrieval only)
-            llm_provider: LLM choice - "claude" or "gemini" (only used in rag mode)
+            llm_provider: LLM choice - "deepseek" or "gemini" (only used in rag mode)
 
         Returns:
             Answer and source metadata from RAG system
@@ -173,24 +179,40 @@ class RAGService:
                     content = content[:800] + "..."
                 metadata = getattr(node, "metadata", {}) or {}
                 file_name = metadata.get("file_name") or metadata.get("filename") or metadata.get("source")
+                page_label = metadata.get("page_label")
+                # Handle score - ensure it's a valid number and normalize to 0-1 range
+                score = getattr(node_with_score, "score", None)
+                if score is None:
+                    score = 0.0
+                elif not isinstance(score, (int, float)):
+                    score = float(score) if score else 0.0
+                # Normalize score: cosine similarity can be negative, clamp to 0-1 range
+                if score < 0:
+                    score = max(0, score + 1)  # Shift negative scores to positive
+                elif score > 1:
+                    score = min(1, score)  # Cap scores above 1
                 sources.append(
                     {
                         "content": content,
-                        "score": node_with_score.score,
+                        "score": score,
                         "file_name": file_name,
+                        "page_label": page_label,
                     }
                 )
             return {"answer": "", "sources": sources}
 
-        # RAG mode - retrieval + generation with LLM
-        query_engine = index.as_query_engine(
-            llm=self._get_llm(llm_provider),
-            similarity_top_k=settings.SIMILARITY_TOP_K,
-        )
-        response = query_engine.query(question)
-        answer_text = str(response) if hasattr(response, '__str__') else str(response)
+        # RAG mode - retrieval + generation with LLM using raw API calls
+        if not llm_provider:
+            llm_provider = "deepseek"
+        
+        # First retrieve relevant documents
+        retriever = index.as_retriever(similarity_top_k=settings.SIMILARITY_TOP_K)
+        nodes = retriever.retrieve(question)
+        
+        # Build context from retrieved documents
+        context_parts = []
         sources = []
-        for node_with_score in getattr(response, "source_nodes", []) or []:
+        for node_with_score in nodes:
             node = node_with_score.node
             content = ""
             if hasattr(node, "get_content"):
@@ -200,13 +222,34 @@ class RAGService:
             content = (content or "").strip()
             if len(content) > 800:
                 content = content[:800] + "..."
+            context_parts.append(content)
             metadata = getattr(node, "metadata", {}) or {}
             file_name = metadata.get("file_name") or metadata.get("filename") or metadata.get("source")
+            page_label = metadata.get("page_label")
+            # Handle score - ensure it's a valid number and normalize to 0-1 range
+            score = getattr(node_with_score, "score", None)
+            if score is None:
+                score = 0.0
+            elif not isinstance(score, (int, float)):
+                score = float(score) if score else 0.0
+            # Normalize score: cosine similarity can be negative, clamp to 0-1 range
+            if score < 0:
+                score = max(0, score + 1)  # Shift negative scores to positive
+            elif score > 1:
+                score = min(1, score)  # Cap scores above 1
             sources.append(
                 {
                     "content": content,
-                    "score": node_with_score.score,
+                    "score": score,
                     "file_name": file_name,
+                    "page_label": page_label,
                 }
             )
+        
+        # Combine context
+        context = "\n\n".join(context_parts)
+        
+        # Generate answer using raw LLM API call
+        answer_text = self._call_llm(question, context, llm_provider)
+        
         return {"answer": answer_text, "sources": sources}

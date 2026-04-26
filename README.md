@@ -1,79 +1,63 @@
-# 🚀 Hybrid RAG + Kubernetes Project
+# 🚀 Enterprise RAG System - Kubernetes + AWS
 
 ## 📌 Project Overview
 
-This project is a **Hybrid Retrieval System** that combines:
+A production-ready **Retrieval-Augmented Generation (RAG)** system with cloud-native deployment capabilities. Combines semantic search, LLM-powered generation, and enterprise-grade infrastructure.
 
-- 🔍 Semantic Search (no LLM)
-- 🤖 RAG (Retrieval-Augmented Generation with LLM)
-- ☁️ Cloud-native deployment using Kubernetes
-- 📦 Containerization with Docker
-- ☁️ Deployment on Google Cloud Platform / AWS
+### 🎯 Key Highlights
 
----
-
-## 🎯 Goals
-
-- Demonstrate **Kubernetes (K8s)** skills
-- Show **cloud deployment experience**
-- Build a **real-world AI system**
-- Combine **ML + Backend + DevOps**
-
----
-
-## 🧠 System Modes
-
-### 1️⃣ Semantic Search Mode (No LLM)
-
-- Input: user query
-- Process:
-  - Convert query → embedding
-  - Search in vector database
-- Output:
-  - Top-K relevant document chunks
-
-👉 No generation, only retrieval
-
----
-
-### 2️⃣ RAG Mode (With LLM)
-
-- Input: user query
-- Process:
-  - Retrieve relevant chunks
-  - Send chunks + query to LLM
-- Output:
-  - Generated answer
-
-👉 Combines retrieval + generation
+- **🏗️ Clean Architecture**: Modular design with separation of concerns
+- **☁️ Cloud-Native**: Kubernetes manifests for production deployment
+- **🔍 Hybrid Search**: Semantic search + RAG with multiple LLM providers
+- **💾 Scalable Storage**: PostgreSQL + pgvector for vector embeddings
+- **🎨 Modern UI**: ChatGPT-style interface with session management
+- **🔧 Production-Ready**: Health checks, resource limits, persistent storage
+- **🔒 Security**: Secret management ready for AWS Secrets Manager
 
 ---
 
 ## 🏗️ Tech Stack
 
-- **Backend**: FastAPI + LlamaIndex
-- **Frontend**: Next.js 14 + Tailwind CSS
-- **Embedding Model**: `BAAI/bge-small-en-v1.5` (HuggingFace)
-- **LLM Providers**: Google Gemini, Claude/Anthropic
-- **Orchestration**: Kubernetes (K8s)
+### Backend
+- **Framework**: FastAPI (Python 3.11)
+- **RAG Engine**: LlamaIndex
+- **Vector Database**: PostgreSQL 16 + pgvector extension
+- **Embedding Model**: BAAI/bge-small-en-v1.5 (HuggingFace)
+- **LLM Providers**: 
+  - DeepSeek (OpenAI-compatible API)
+  - Google Gemini (v1 SDK)
+  - Anthropic Claude (optional)
+
+### Frontend
+- **Framework**: Next.js 14 (App Router)
+- **Styling**: Tailwind CSS
+- **Icons**: Lucide React
+- **State Management**: React Hooks
+
+### Infrastructure
+- **Orchestration**: Kubernetes (EKS-ready)
 - **Containerization**: Docker
-- **Cloud Platform**: GCP / AWS
+- **Cloud Platform**: AWS (EKS, ECR, Secrets Manager)
+- **Database**: Amazon RDS for PostgreSQL (recommended)
+- **Load Balancer**: AWS ALB (recommended)
 
 ## 🧱 System Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                     Kubernetes Cluster                      │
+│                     Kubernetes Cluster (EKS)                 │
 │                                                              │
 │  ┌──────────────┐         ┌──────────────┐                 │
 │  │   Frontend   │────────▶│   Backend    │                 │
 │  │  (Next.js)   │         │  (FastAPI)   │                 │
+│  │  2 replicas  │         │  2 replicas  │                 │
 │  └──────────────┘         └──────────────┘                 │
 │                                   │                         │
 │                                   ▼                         │
 │                          ┌──────────────┐                   │
-│                          │   Weaviate   │                   │
-│                          │ Vector Store │                   │
+│                          │  PostgreSQL  │                   │
+│                          │  + pgvector  │                   │
+│                          │  (RDS/Aurora)│                   │
 │                          └──────────────┘                   │
 │                                   │                         │
 │                    ┌──────────────┴──────────────┐         │
@@ -81,19 +65,29 @@ This project is a **Hybrid Retrieval System** that combines:
 │           ┌──────────────┐              ┌──────────────┐   │
 │           │  Embedding   │              │     LLM      │   │
 │           │    Model     │              │  (Optional)  │   │
-│           └──────────────┘              └──────────────┘   │
+│           │  (Local)     │              │  DeepSeek/   │   │
+│           └──────────────┘              │   Gemini     │   │
+│                                         └──────────────┘   │
 └─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+                    ┌──────────────────┐
+                    │ AWS Secrets     │
+                    │ Manager         │
+                    │ (API Keys)      │
+                    └──────────────────┘
 ```
 
 ### Architecture Components
 
-- **Frontend**: Next.js 14 + Tailwind CSS (User Interface)
-- **Backend**: FastAPI + LlamaIndex (API Server)
-- **Vector Store**: Weaviate (Persistent vector database for Kubernetes)
-- **Embedding Model**: BAAI/bge-small-en-v1.5 (HuggingFace)
-- **LLM**: Google Gemini / Claude (Optional, for RAG mode)
-- **Orchestration**: Kubernetes (Deployment, Service, ConfigMap)
-- **Container Runtime**: Docker
+- **Frontend**: Next.js 14 with App Router, React state management, responsive design
+- **Backend**: FastAPI with async support, Pydantic validation, clean service layer
+- **Vector Database**: PostgreSQL 16 with pgvector extension for similarity search
+- **Embedding Model**: BAAI/bge-small-en-v1.5 (384 dimensions, optimized for semantic search)
+- **LLM Integration**: Direct API calls to DeepSeek and Gemini (no wrapper dependencies)
+- **Orchestration**: Kubernetes with Deployments, Services, ConfigMaps, Secrets, PVCs
+- **Storage**: Persistent volumes for uploaded files and embeddings cache
+- **Secret Management**: AWS Secrets Manager integration ready
 
 ---
 
@@ -121,14 +115,17 @@ rag-k8s/
 │   └── package.json
 │
 ├── k8s/                         # Kubernetes manifests
+│   ├── namespace.yaml           # Namespace definition
+│   ├── postgres-deployment.yaml # PostgreSQL + pgvector
+│   ├── postgres-service.yaml    # PostgreSQL service
+│   ├── postgres-pvc.yaml        # PostgreSQL storage
 │   ├── backend-deployment.yaml  # Backend deployment
 │   ├── backend-service.yaml     # Backend service
+│   ├── backend-pvcs.yaml        # Backend storage (files, cache)
 │   ├── frontend-deployment.yaml # Frontend deployment
 │   ├── frontend-service.yaml    # Frontend service
-│   ├── weaviate-deployment.yaml # Weaviate vector database
-│   ├── weaviate-service.yaml    # Weaviate service
 │   ├── configmap.yaml           # Configuration
-│   └── secret.yaml              # API secrets
+│   └── secret.example.yaml      # Secret template (DO NOT commit real keys)
 │
 ├── docker-compose.yml           # Local development
 └── README.md
@@ -138,16 +135,33 @@ rag-k8s/
 
 ## ✨ Features
 
-- 📤 Upload documents (PDF, TXT, DOCX, MD)
-- 🔍 Build vector search index from uploaded files
-- ❓ Ask natural language questions against your documents
+### Core Functionality
+- 📤 **Multi-format Upload**: PDF, TXT, DOCX, MD support with PDF text extraction
+- 🔍 **Vector Index Building**: Efficient chunking (512 tokens) with overlap (20 tokens)
+- ❓ **Natural Language Queries**: Ask questions against your documents
 - 🔀 **Dual Mode Operation**:
-  - 🔍 **Semantic Search Mode**: Fast retrieval without LLM
-  - 🤖 **RAG Mode**: Enhanced answers with LLM generation
-- 💬 Get answers with source citations and similarity scores
-- 🔄 Switch between LLM models at query time
-- 🎯 Responsive UI with real-time progress tracking
-- ☸️ Kubernetes-ready deployment manifests
+  - 🔍 **Semantic Search Mode**: Fast retrieval without LLM (pure vector similarity)
+  - 🤖 **RAG Mode**: Enhanced answers with LLM generation (context-aware)
+- 💬 **Source Citations**: Relevant document chunks with similarity scores and page numbers
+- 🔄 **Multi-LLM Support**: Switch between DeepSeek and Gemini at query time
+- 🎯 **Real-time Progress**: Build progress tracking with percentage and status updates
+
+### UI/UX Features
+- 💬 **ChatGPT-style Interface**: Modern, intuitive chat experience
+- 📱 **Fully Responsive**: Optimized for desktop, tablet, and mobile
+- 🗂️ **Session Management**: Create, rename, switch, and delete chat sessions
+- 🔍 **Query Highlighting**: User's question terms highlighted in source content
+- 📄 **Source Deduplication**: Group sources by file with aggregated page numbers
+- 🎨 **Light Minimalist Design**: Clean, professional visual style
+- 📊 **Collapsible Source List**: Expandable source citations within message bubbles
+
+### Infrastructure Features
+- ☸️ **Kubernetes-Ready**: Production manifests with health checks and resource limits
+- 💾 **Persistent Storage**: PVCs for PostgreSQL, uploaded files, and embeddings cache
+- 🔒 **Secret Management**: Ready for AWS Secrets Manager integration
+- 🚀 **Horizontal Scaling**: Configurable replica counts for high availability
+- 🏥 **Health Checks**: Liveness and readiness probes for all services
+- 📊 **Resource Management**: CPU and memory requests/limits defined
 
 ---
 
@@ -171,62 +185,131 @@ Access locally:
 Create `.env` in repo root:
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
+DEEPSEEK_API_KEY=your_deepseek_api_key_here
 # Optional:
 ANTHROPIC_API_KEY=your_anthropic_key_here
 DEBUG=False
-PORT=8080
+PORT=8000
 ```
 
-## ☸️ Kubernetes Deployment
+---
+
+## ☸️ AWS EKS Deployment
 
 ### Prerequisites
-- Kubernetes cluster (GKE, EKS, or local minikube/kind)
-- kubectl configured to communicate with your cluster
+- AWS CLI configured with appropriate permissions
+- kubectl installed
+- eksctl installed (recommended for EKS cluster creation)
 - Docker installed for building images
-- Container registry (GCR, ECR, or Docker Hub)
+- AWS ECR repository created
 
-### Build and Push Docker Images
+### Step 1: Create EKS Cluster
 
-#### For GCP (Google Container Registry)
+Using eksctl (recommended):
 ```bash
-# Build and push backend
-docker build -t gcr.io/PROJECT_ID/rag-backend:latest backend/
-gcloud auth configure-docker
-docker push gcr.io/PROJECT_ID/rag-backend:latest
-
-# Build and push frontend
-docker build -t gcr.io/PROJECT_ID/rag-frontend:latest frontend/
-docker push gcr.io/PROJECT_ID/rag-frontend:latest
+# Create cluster with node group
+eksctl create cluster \
+  --name rag-k8s \
+  --region us-east-1 \
+  --node-type t3.medium \
+  --nodes 2 \
+  --nodes-min 2 \
+  --nodes-max 4 \
+  --managed
 ```
 
-#### For AWS (Elastic Container Registry)
+Or using AWS Console/CloudFormation.
+
+### Step 2: Configure kubectl
+
+```bash
+# Update kubeconfig
+aws eks update-kubeconfig --region us-east-1 --name rag-k8s
+
+# Verify connection
+kubectl get nodes
+```
+
+### Step 3: Create ECR Repositories
+
+```bash
+# Create backend repository
+aws ecr create-repository --repository-name rag-backend --region us-east-1
+
+# Create frontend repository
+aws ecr create-repository --repository-name rag-frontend --region us-east-1
+```
+
+### Step 4: Build and Push Docker Images
+
 ```bash
 # Login to ECR
-aws ecr get-login-password --region REGION | docker login --username AWS --password-stdin ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
 
 # Build and push backend
-docker build -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-backend:latest backend/
-docker push ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-backend:latest
+docker build -t <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/rag-backend:latest backend/
+docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/rag-backend:latest
 
 # Build and push frontend
-docker build -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-frontend:latest frontend/
-docker push ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/rag-frontend:latest
+docker build -t <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/rag-frontend:latest frontend/
+docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/rag-frontend:latest
 ```
 
-### Deploy to Kubernetes
+### Step 5: Update K8s Manifests
+
+Update image references in deployment files:
+- `k8s/backend-deployment.yaml`: Replace `gcr.io/PROJECT_ID/rag-backend:latest` with your ECR URL
+- `k8s/frontend-deployment.yaml`: Replace `gcr.io/PROJECT_ID/rag-frontend:latest` with your ECR URL
+
+### Step 6: Create Secrets from AWS Secrets Manager
 
 ```bash
-# Create namespace
-kubectl create namespace rag-k8s
+# Store API keys in AWS Secrets Manager
+aws secretsmanager create-secret \
+  --name rag-k8s/gemini-api-key \
+  --secret-string "your_gemini_api_key" \
+  --region us-east-1
 
-# Deploy ConfigMap
+aws secretsmanager create-secret \
+  --name rag-k8s/deepseek-api-key \
+  --secret-string "your_deepseek_api_key" \
+  --region us-east-1
+
+aws secretsmanager create-secret \
+  --name rag-k8s/postgres-password \
+  --secret-string "your_secure_password" \
+  --region us-east-1
+```
+
+Then create Kubernetes secret (or use External Secrets Operator):
+```bash
+kubectl create secret generic rag-secrets \
+  --from-literal=gemini-api-key=$(aws secretsmanager get-secret-value --secret-id rag-k8s/gemini-api-key --query SecretString --output text --region us-east-1) \
+  --from-literal=deepseek-api-key=$(aws secretsmanager get-secret-value --secret-id rag-k8s/deepseek-api-key --query SecretString --output text --region us-east-1) \
+  --from-literal=postgres-user=raguser \
+  --from-literal=postgres-password=$(aws secretsmanager get-secret-value --secret-id rag-k8s/postgres-password --query SecretString --output text --region us-east-1) \
+  -n rag-k8s
+```
+
+### Step 7: Deploy to Kubernetes
+
+```bash
+# Apply namespace
+kubectl apply -f k8s/namespace.yaml
+
+# Apply ConfigMap
 kubectl apply -f k8s/configmap.yaml -n rag-k8s
 
-# Deploy Weaviate vector database
-kubectl apply -f k8s/weaviate-deployment.yaml -n rag-k8s
-kubectl apply -f k8s/weaviate-service.yaml -n rag-k8s
+# Deploy PostgreSQL
+kubectl apply -f k8s/postgres-pvc.yaml -n rag-k8s
+kubectl apply -f k8s/postgres-deployment.yaml -n rag-k8s
+kubectl apply -f k8s/postgres-service.yaml -n rag-k8s
+
+# Wait for PostgreSQL to be ready
+kubectl wait --for=condition=ready pod -l app=postgres -n rag-k8s --timeout=300s
 
 # Deploy backend
+kubectl apply -f k8s/backend-pvcs.yaml -n rag-k8s
 kubectl apply -f k8s/backend-deployment.yaml -n rag-k8s
 kubectl apply -f k8s/backend-service.yaml -n rag-k8s
 
@@ -235,40 +318,49 @@ kubectl apply -f k8s/frontend-deployment.yaml -n rag-k8s
 kubectl apply -f k8s/frontend-service.yaml -n rag-k8s
 ```
 
-### Access the Application
+### Step 8: Configure Load Balancer (Optional)
+
+For production, use AWS ALB Ingress Controller:
+
+```bash
+# Install AWS Load Balancer Controller
+kubectl apply -k "github.com/aws/eks-charts/stable/aws-load-balancer-controller?ref=master"
+
+# Create Ingress (create k8s/ingress.yaml)
+kubectl apply -f k8s/ingress.yaml
+```
+
+### Step 9: Access the Application
 
 ```bash
 # Get frontend service URL
 kubectl get svc rag-frontend -n rag-k8s
 
-# If using LoadBalancer, access via external IP
+# If using LoadBalancer, access via external DNS
 # If using NodePort, access via <NodeIP>:<NodePort>
-# If using minikube, use: minikube service rag-frontend -n rag-k8s
 ```
 
-### Scale the Application
+### Step 10: Use Amazon RDS for PostgreSQL (Production Recommended)
+
+For production, replace the PostgreSQL deployment with Amazon RDS:
 
 ```bash
-# Scale backend
-kubectl scale deployment rag-backend --replicas=3 -n rag-k8s
+# Create RDS PostgreSQL instance with pgvector
+aws rds create-db-instance \
+  --db-instance-identifier rag-postgres \
+  --db-instance-class db.t3.medium \
+  --engine postgres \
+  --engine-version 16.1 \
+  --master-username raguser \
+  --master-user-password your_password \
+  --allocated-storage 20 \
+  --region us-east-1
 
-# Scale frontend
-kubectl scale deployment rag-frontend --replicas=2 -n rag-k8s
+# Install pgvector extension after instance is ready
+# Connect to RDS and run: CREATE EXTENSION vector;
 ```
 
-### View Logs
-
-```bash
-# Backend logs
-kubectl logs -f deployment/rag-backend -n rag-k8s
-
-# Frontend logs
-kubectl logs -f deployment/rag-frontend -n rag-k8s
-```
-
----
-
-## 🌐 Cloud Deployment (GCP Cloud Run) - Legacy
+Then update `k8s/configmap.yaml` to use RDS endpoint instead of `postgres` service.
 
 ## 📡 API Endpoints
 
@@ -325,27 +417,91 @@ curl -X POST http://localhost:8000/api/query \
 
 ### Backend Config (`backend/app/config.py`)
 - `EMBEDDING_MODEL`: HuggingFace model for embeddings (default: `BAAI/bge-small-en-v1.5`)
-- `CHUNK_SIZE`: Document chunk size for embedding (default: 1024)
-- `CHUNK_OVERLAP`: Overlap between chunks (default: 50)
-- `SIMILARITY_TOP_K`: Number of sources to retrieve (default: 3)
-- `PORT`: Server port (default: 8080, auto-set by Cloud Run)
+- `CHUNK_SIZE`: Document chunk size for embedding (default: 512 tokens)
+- `CHUNK_OVERLAP`: Overlap between chunks (default: 20 tokens)
+- `SIMILARITY_TOP_K`: Number of sources to retrieve (default: 5)
+- `PORT`: Server port (default: 8000)
+- `USE_POSTGRES`: Use PostgreSQL vector store (default: True)
+- `POSTGRES_HOST`: PostgreSQL host (default: postgres)
+- `POSTGRES_PORT`: PostgreSQL port (default: 5432)
 
-### CORS Configuration (`backend/app/main.py`)
-Current settings:
-- `allow_origins=["*"]`
-- `allow_methods=["*"]`
-- `allow_headers=["*"]`
-- `allow_credentials=False`
+### Frontend Config
+- `NEXT_PUBLIC_API_URL`: Backend API URL (configured via environment variable)
+- Responsive breakpoints: mobile (<768px), tablet (768-1024px), desktop (>1024px)
 
-Note: In production, browser traffic is routed through frontend same-origin `/api/*` rewrite, so backend CORS is not relied on for normal web usage.
+### Kubernetes ConfigMap
+- `k8s/configmap.yaml`: Centralized configuration for all deployments
+- Environment-specific overrides supported via multiple ConfigMaps
+
+---
 
 ## 🔐 Security
 
-- **API Keys**: Stored in Kubernetes Secrets or cloud secret managers
-- **CORS**: Backend currently allows all origins; frontend uses same-origin `/api/*` proxy in production
-- **Unauthenticated**: Currently allows public access
-- **Rate Limiting**: Recommended to add for production
-- **Network Policies**: Configure Kubernetes Network Policies for cluster security
+### API Key Management
+- **Development**: Environment variables in `.env` file (gitignored)
+- **Production**: AWS Secrets Manager integration
+- **Kubernetes**: Secrets with optional External Secrets Operator
+
+### Recommended Security Enhancements
+- **Authentication**: Add JWT or OAuth2 for user authentication
+- **Rate Limiting**: Implement rate limiting per user/IP
+- **Network Policies**: Configure Kubernetes Network Policies
+- **TLS/SSL**: Enable HTTPS with cert-manager or AWS ACM
+- **Input Validation**: Already implemented via Pydantic schemas
+- **CORS**: Currently allows all origins; restrict in production
+- **Secret Rotation**: Implement automatic secret rotation
+
+### Current Security Posture
+- ✅ Pydantic validation for all API inputs
+- ✅ SQL injection prevention (ORM-based queries)
+- ✅ No hardcoded secrets in code
+- ⚠️ No authentication (public access)
+- ⚠️ No rate limiting
+- ⚠️ CORS allows all origins
+
+---
+
+## 🚀 Performance Optimization
+
+### Backend Optimizations
+- **Async I/O**: FastAPI with async/await for concurrent requests
+- **Connection Pooling**: SQLAlchemy connection pooling for PostgreSQL
+- **Caching**: Embeddings cache to avoid recomputation
+- **Efficient Chunking**: Optimized chunk size (512) and overlap (20) for balance
+- **Vector Index**: pgvector IVFFlat index for fast similarity search
+
+### Frontend Optimizations
+- **Code Splitting**: Next.js automatic code splitting
+- **Image Optimization**: Next.js Image component
+- **Lazy Loading**: Components loaded on demand
+- **Memoization**: React hooks for expensive computations
+- **Debouncing**: Input debouncing for search queries
+
+### Infrastructure Optimizations
+- **Horizontal Pod Autoscaler**: Scale based on CPU/memory
+- **Resource Limits**: Prevent resource starvation
+- **Liveness/Readiness Probes**: Ensure only healthy pods receive traffic
+- **Persistent Volumes**: Separate storage for scalability
+
+---
+
+## 📊 Monitoring & Observability
+
+### Recommended Additions
+- **Metrics**: Prometheus + Grafana for system metrics
+- **Logging**: ELK Stack or CloudWatch Logs
+- **Tracing**: OpenTelemetry for distributed tracing
+- **Alerting**: PagerDuty or CloudWatch Alarms
+
+### Current Monitoring
+- ✅ Health check endpoint (`/api/health`)
+- ✅ Build progress tracking
+- ✅ Kubernetes pod status
+- ⚠️ No application metrics
+- ⚠️ No distributed tracing
+- ⚠️ No error tracking (Sentry recommended)
+
+---
 
 ## 🐛 Troubleshooting
 
@@ -363,6 +519,18 @@ kubectl logs <pod-name> -n rag-k8s
 kubectl describe pod <pod-name> -n rag-k8s
 ```
 
+#### PostgreSQL connection issues
+```bash
+# Check PostgreSQL pod status
+kubectl get pods -l app=postgres -n rag-k8s
+
+# Check PostgreSQL logs
+kubectl logs -l app=postgres -n rag-k8s
+
+# Test connection from backend pod
+kubectl exec -it deployment/rag-backend -n rag-k8s -- psql -h postgres -U raguser -d ragdb
+```
+
 #### Service not accessible
 ```bash
 # Check service endpoints
@@ -372,37 +540,71 @@ kubectl get endpoints -n rag-k8s
 kubectl describe svc <service-name> -n rag-k8s
 
 # Test connectivity from within cluster
-kubectl run -it --rm debug --image=curlimages/curl --restart=Never -- curl http://rag-backend:8080/api/health
+kubectl run -it --rm debug --image=curlimages/curl --restart=Never -- curl http://rag-backend:8000/api/health
 ```
 
 #### Image pull errors
 - Ensure images are pushed to the correct registry
 - Check image pull secrets if using private registry
 - Verify image tags match deployment configuration
+- For ECR: Verify AWS credentials are valid
 
-### Backend won't start on Cloud Run
-- Check CPU quota: `gcloud compute project-info describe --project=PROJECT_ID`
-- Increase timeout if embedding model is slow (default: 900s)
-- Check logs: `gcloud run services logs read rag-backend --region=europe-west3`
+### Backend Issues
 
-### Frontend can't reach backend
-- Verify frontend rewrite in `frontend/next.config.js` is present and deployed
-- Test same-origin API path directly:
-  - `curl -s https://rag-frontend-z3ojs3azpa-ey.a.run.app/api/health`
-- Ensure backend service is healthy:
-  - `curl -s https://rag-backend-z3ojs3azpa-ey.a.run.app/api/health`
-
-### Mixed Content errors in browser console
-- If error stack includes extension scripts such as `contentFlatScript.bundle.js` or `linnk-sidebar-flat`, this is browser extension-injected traffic, not app bundle traffic.
-- Validate with Incognito mode (extensions disabled by default) or disable the extension and retest.
-
-### Build index takes too long
+#### Build index takes too long
 - Reduce document size or use fewer files
 - Increase backend CPU/memory allocation
 - Consider preprocessing documents before upload
+- Check if pgvector index is created properly
+
+#### LLM API errors
+- Verify API keys are correctly set in secrets
+- Check API key quotas and limits
+- Verify network connectivity to LLM providers
+- Check LLM provider status pages for outages
+
+### Frontend Issues
+
+#### Cannot connect to backend
+- Verify backend service is healthy: `kubectl get svc rag-backend -n rag-k8s`
+- Check frontend environment variable for API URL
+- Verify network policies allow pod-to-pod communication
+- Check browser console for CORS errors
+
+#### Mixed Content errors
+- Ensure HTTPS is enabled in production
+- Check if browser extensions are interfering
+- Test in Incognito mode to rule out extensions
+
+---
+
+## 📚 Additional Resources
+
+### Documentation
+- [LlamaIndex Documentation](https://docs.llamaindex.ai/)
+- [FastAPI Documentation](https://fastapi.tiangolo.com/)
+- [Next.js Documentation](https://nextjs.org/docs)
+- [pgvector Documentation](https://github.com/pgvector/pgvector)
+
+### AWS Services
+- [EKS Documentation](https://docs.aws.amazon.com/eks/)
+- [ECR Documentation](https://docs.aws.amazon.com/AmazonECR/)
+- [Secrets Manager Documentation](https://docs.aws.amazon.com/secretsmanager/)
+- [RDS Documentation](https://docs.aws.amazon.com/rds/)
+
+### Best Practices
+- [Kubernetes Best Practices](https://kubernetes.io/docs/concepts/configuration/overview/)
+- [FastAPI Performance](https://fastapi.tiangolo.com/performance/)
+- [React Performance Optimization](https://react.dev/learn/render-and-commit)
+
+---
 
 ## 📝 License
+
 MIT
 
+---
+
 ## 👤 Author
-[Your Name/Company]
+
+Built with ❤️ for demonstrating enterprise-grade RAG system architecture and cloud-native deployment skills.

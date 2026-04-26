@@ -20,7 +20,7 @@ spec:
         image: gcr.io/PROJECT_ID/rag-backend:latest
         imagePullPolicy: Always
         ports:
-        - containerPort: 8080
+        - containerPort: 8000
           name: http
         env:
         - name: DEBUG
@@ -33,32 +33,74 @@ spec:
             configMapKeyRef:
               name: rag-config
               key: PORT
-        - name: USE_WEAVIATE
+        - name: USE_POSTGRES
           valueFrom:
             configMapKeyRef:
               name: rag-config
-              key: USE_WEAVIATE
-        - name: WEAVIATE_HOST
+              key: USE_POSTGRES
+        - name: POSTGRES_HOST
           valueFrom:
             configMapKeyRef:
               name: rag-config
-              key: WEAVIATE_HOST
-        - name: WEAVIATE_PORT
+              key: POSTGRES_HOST
+        - name: POSTGRES_PORT
           valueFrom:
             configMapKeyRef:
               name: rag-config
-              key: WEAVIATE_PORT
+              key: POSTGRES_PORT
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: rag-secrets
+              key: postgres-user
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rag-secrets
+              key: postgres-password
+        - name: POSTGRES_DB
+          valueFrom:
+            configMapKeyRef:
+              name: rag-config
+              key: POSTGRES_DB
+        - name: PROJECT_ROOT
+          valueFrom:
+            configMapKeyRef:
+              name: rag-config
+              key: PROJECT_ROOT
+        - name: UPLOAD_DIR
+          valueFrom:
+            configMapKeyRef:
+              name: rag-config
+              key: UPLOAD_DIR
+        - name: EMBEDDINGS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: rag-config
+              key: EMBEDDINGS_CACHE
         - name: GEMINI_API_KEY
           valueFrom:
             secretKeyRef:
               name: rag-secrets
               key: gemini-api-key
+          optional: true
+        - name: DEEPSEEK_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: rag-secrets
+              key: deepseek-api-key
+          optional: true
         - name: ANTHROPIC_API_KEY
           valueFrom:
             secretKeyRef:
               name: rag-secrets
               key: anthropic-api-key
-              optional: true
+          optional: true
+        volumeMounts:
+        - name: uploaded-files
+          mountPath: /app/uploaded_files
+        - name: embeddings-cache
+          mountPath: /app/embeddings_cache
         resources:
           requests:
             cpu: "1"
@@ -69,7 +111,7 @@ spec:
         livenessProbe:
           httpGet:
             path: /api/health
-            port: 8080
+            port: 8000
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -77,8 +119,15 @@ spec:
         readinessProbe:
           httpGet:
             path: /api/health
-            port: 8080
+            port: 8000
           initialDelaySeconds: 10
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 3
+      volumes:
+      - name: uploaded-files
+        persistentVolumeClaim:
+          claimName: uploaded-files-pvc
+      - name: embeddings-cache
+        persistentVolumeClaim:
+          claimName: embeddings-cache-pvc

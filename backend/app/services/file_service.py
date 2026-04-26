@@ -20,12 +20,32 @@ class FileService:
     
     @staticmethod
     def delete_file(filename: str):
-        """Delete a file"""
+        """Delete a file and its vectors from database"""
+        import sqlalchemy
+
+        # Delete from upload directory
         file_path = settings.UPLOAD_DIR / filename
+        file_deleted = False
         if file_path.exists():
             file_path.unlink()
-            return True
-        return False
+            file_deleted = True
+
+        # Delete from PostgreSQL database
+        if settings.USE_POSTGRES:
+            try:
+                db_connection = sqlalchemy.create_engine(settings.POSTGRES_URL)
+                with db_connection.connect() as conn:
+                    conn.execute(
+                        sqlalchemy.text(
+                            "DELETE FROM data_rag_documents WHERE metadata_->>'file_name' = :filename"
+                        ),
+                        {"filename": filename}
+                    )
+                    conn.commit()
+            except Exception as e:
+                print(f"Error deleting from database: {e}")
+
+        return file_deleted
     
     @staticmethod
     def save_file(filename: str, content: bytes):
