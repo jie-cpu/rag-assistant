@@ -205,11 +205,13 @@ class RAGService:
         if not llm_provider:
             llm_provider = "deepseek"
         
-        # First retrieve relevant documents
-        retriever = index.as_retriever(similarity_top_k=settings.SIMILARITY_TOP_K)
+        # First retrieve ALL relevant documents for maximum accuracy in RAG mode
+        # Use a large top_k to retrieve as many relevant documents as possible
+        retriever = index.as_retriever(similarity_top_k=10000)
         nodes = retriever.retrieve(question)
         
         # Build context from retrieved documents
+        # Use all retrieved documents for context to maximize accuracy
         context_parts = []
         sources = []
         for node_with_score in nodes:
@@ -220,8 +222,7 @@ class RAGService:
             elif hasattr(node, "text"):
                 content = node.text
             content = (content or "").strip()
-            if len(content) > 800:
-                content = content[:800] + "..."
+            # Don't truncate content for LLM context - use full content for accuracy
             context_parts.append(content)
             metadata = getattr(node, "metadata", {}) or {}
             file_name = metadata.get("file_name") or metadata.get("filename") or metadata.get("source")
@@ -239,14 +240,14 @@ class RAGService:
                 score = min(1, score)  # Cap scores above 1
             sources.append(
                 {
-                    "content": content,
+                    "content": content[:800] + "..." if len(content) > 800 else content,  # Truncate only for display
                     "score": score,
                     "file_name": file_name,
                     "page_label": page_label,
                 }
             )
         
-        # Combine context
+        # Combine all context for maximum accuracy
         context = "\n\n".join(context_parts)
         
         # Generate answer using raw LLM API call
