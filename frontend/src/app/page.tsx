@@ -3,42 +3,31 @@
 import { useState, useEffect, useRef } from 'react'
 import axios from 'axios'
 import {
-  Menu,
-  X,
-  Upload,
-  FileText,
-  Trash2,
-  Loader2,
-  Send,
-  ChevronDown,
-  ChevronRight,
-  Settings,
-  Plus,
-  MessageSquare,
-  Pencil
+  Menu, X, Upload, FileText, Trash2, Loader2, Send,
+  ChevronDown, Plus, MessageSquare, Settings,
+  BarChart3, Pencil,
 } from 'lucide-react'
 
-// Configure axios with longer timeout for uploads
-const axiosInstance = axios.create({
-  baseURL: 'http://localhost:8000',
-  timeout: 0, // no client-side timeout
-})
+const axiosInstance = axios.create({ baseURL: 'http://localhost:8000', timeout: 0 })
 
 interface Message {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
+  id: string; role: 'user' | 'assistant'; content: string
   sources?: { content: string; score?: number | null; file_name?: string | null; page_label?: string | null }[]
-  sourcesExpanded?: boolean
-  question?: string
+  sourcesExpanded?: boolean; question?: string
+}
+interface ChatSession {
+  id: string; name: string; messages: Message[]; createdAt: number
 }
 
-interface ChatSession {
-  id: string
-  name: string
-  messages: Message[]
-  createdAt: number
-}
+const Popover = ({ open, onClose, title, children, right }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; right?: boolean }) =>
+  open ? <><div className="fixed inset-0 z-40" onClick={onClose} />
+    <div className={`absolute bottom-full mb-2 ${right ? 'right-0' : 'left-0'} w-80 bg-white border border-gray-200 rounded-xl shadow-xl z-50 max-h-[70vh] flex flex-col`}>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+        <span className="text-sm font-semibold text-gray-900">{title}</span>
+        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X size={16} /></button>
+      </div>
+      <div className="overflow-y-auto p-4">{children}</div>
+    </div></> : null
 
 export default function Home() {
   const [files, setFiles] = useState<string[]>([])
@@ -48,655 +37,448 @@ export default function Home() {
   const [loading, setLoading] = useState(false)
   const [useLLM, setUseLLM] = useState(false)
   const [llmProvider, setLlmProvider] = useState('deepseek')
-  const [message, setMessage] = useState('')
-  const [dragOver, setDragOver] = useState(false)
+  const [statusMsg, setStatusMsg] = useState('')
   const [buildProgress, setBuildProgress] = useState(0)
   const [buildMessage, setBuildMessage] = useState('Idle')
+
+  // Sidebar
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [showSettings, setShowSettings] = useState(false)
-  const [filesExpanded, setFilesExpanded] = useState(true)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [inputPanelExpanded, setInputPanelExpanded] = useState(false)
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([
     { id: 'default', name: 'New Chat', messages: [], createdAt: Date.now() }
   ])
   const [currentSessionId, setCurrentSessionId] = useState('default')
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingSessionName, setEditingSessionName] = useState('')
+
+  // Popovers
+  const [showUpload, setShowUpload] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showMonitor, setShowMonitor] = useState(false)
+  const [monSummary, setMonSummary] = useState<any>(null)
+  const [recentQueries, setRecentQueries] = useState<any[]>([])
+  const [monLoading, setMonLoading] = useState(false)
+
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    loadFiles()
-    checkHealth()
-    checkBuildStatus()
-    const interval = setInterval(checkHealth, 5000)
-    const buildInterval = setInterval(checkBuildStatus, 1000)
-    return () => {
-      clearInterval(interval)
-      clearInterval(buildInterval)
-    }
+    loadFiles(); checkHealth()
+    const h = setInterval(checkHealth, 10000)
+    const b = setInterval(checkBuildStatus, 2000)
+    return () => { clearInterval(h); clearInterval(b) }
   }, [])
 
-  useEffect(() => {
-    scrollToBottom()
-  }, [messages])
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  const checkHealth = async () => {
+    try { const r = await axiosInstance.get('/api/health'); if (r.data.rag_ready) setRagReady(true) } catch {}
+  }
+  const loadFiles = async () => {
+    try { const r = await axiosInstance.get('/api/files'); setFiles(r.data.files || []) } catch {}
+  }
+  const checkBuildStatus = async () => {
+    try { const r = await axiosInstance.get('/api/build/status'); setBuildProgress(r.data.progress ?? 0); setBuildMessage(r.data.message ?? 'Idle') } catch {}
   }
 
-  const checkHealth = async (): Promise<void> => {
+  const uploadFiles = async (fileList: FileList) => {
+    setLoading(true); setStatusMsg('')
     try {
-      const res = await axiosInstance.get(`/api/health`)
-      if (res.data.rag_ready) {
-        setRagReady(true)
+      for (const file of Array.from(fileList)) {
+        const fd = new FormData(); fd.append('file', file)
+        await axiosInstance.post('/api/files/upload', fd)
       }
-    } catch {
-      // Don't disable ragReady on error once it's been set to true
-    }
+      setStatusMsg('✓ Uploaded'); loadFiles()
+      // Auto-build after upload
+      buildRAG()
+    } catch (err: any) { setStatusMsg('✗ ' + (err.response?.data?.detail || err.message))
+    } finally { setLoading(false) }
   }
 
-  const loadFiles = async (): Promise<void> => {
-    try {
-      const res = await axiosInstance.get(`/api/files`)
-      setFiles(res.data.files || [])
-    } catch (err) {
-      console.error(err)
-    }
-  }
-
-  const checkBuildStatus = async (): Promise<void> => {
-    try {
-      const res = await axiosInstance.get(`/api/build/status`)
-      setBuildProgress(res.data.progress ?? 0)
-      setBuildMessage(res.data.message ?? 'Idle')
-    } catch {
-      // ignore polling errors
-    }
-  }
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>): void => {
-    e.preventDefault()
-    setDragOver(false)
-    if (e.dataTransfer.files) {
-      uploadFiles(e.dataTransfer.files)
-    }
-  }
-
-  const uploadFiles = async (fileList: FileList): Promise<void> => {
-    setLoading(true)
-    setMessage('')
-
-    try {
-      for (let file of Array.from(fileList)) {
-        const formData = new FormData()
-        formData.append('file', file)
-        await axiosInstance.post(`/api/files/upload`, formData)
-      }
-      setMessage('✓ Files uploaded successfully')
-      loadFiles()
-    } catch (err: any) {
-      setMessage('✗ Upload failed: ' + (err.response?.data?.detail || err.message))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const deleteFile = async (filename: string): Promise<void> => {
+  const deleteFile = async (filename: string) => {
     try {
       await axiosInstance.delete(`/api/files/${filename}`)
-      loadFiles()
-      setMessage('')
-      setBuildProgress(0)
-      setBuildMessage('Idle')
-      setRagReady(false)
-    } catch (err: any) {
-      setMessage('✗ Delete failed')
-    }
+      loadFiles(); setBuildProgress(0); setBuildMessage('Idle'); setRagReady(false)
+    } catch {}
   }
 
-  const buildRAG = async (): Promise<void> => {
-    setLoading(true)
-    setMessage('')
-    setBuildProgress(0)
-    setBuildMessage('Starting build')
-
+  const buildRAG = async () => {
+    setLoading(true); setBuildProgress(0); setBuildMessage('Building...')
     try {
-      await axiosInstance.post(`/api/build`, {})
-      setMessage('✓ RAG built successfully')
-      setBuildProgress(100)
-      setBuildMessage('Build complete')
-      setRagReady(true)
-      checkHealth()
+      await axiosInstance.post('/api/build', {})
+      setStatusMsg('✓ Index built'); setBuildProgress(100); setBuildMessage('Build complete'); setRagReady(true)
     } catch (err: any) {
-      setMessage('✗ Build failed: ' + (err.response?.data?.detail || err.message))
-    } finally {
-      setLoading(false)
-    }
+      setStatusMsg('✗ Build failed: ' + (err.response?.data?.detail || err.message))
+    } finally { setLoading(false) }
   }
 
-  const sendMessage = async (): Promise<void> => {
+  const sendMessage = async () => {
     if (!question.trim()) return
-
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      role: 'user',
-      content: question
-    }
-    const currentQuestion = question
-    setQuestion('')
-    setLoading(true)
-
+    const q = question
+    const userMsg: Message = { id: Date.now().toString(), role: 'user', content: q }
+    setQuestion(''); setLoading(true)
     try {
-      const payload: any = {
-        question: currentQuestion,
-        mode: useLLM ? 'rag' : 'semantic_search'
+      const r = await axiosInstance.post('/api/query', {
+        question: q, mode: useLLM ? 'rag' : 'semantic_search',
+        ...(useLLM ? { llm_provider: llmProvider } : {}),
+      })
+      const asst: Message = {
+        id: (Date.now() + 1).toString(), role: 'assistant', content: r.data.answer || 'No answer.',
+        sources: r.data.sources || [], sourcesExpanded: false, question: q,
       }
-      if (useLLM) {
-        payload.llm_provider = llmProvider
-      }
-      const res = await axiosInstance.post(`/api/query`, payload)
-      
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: res.data.answer || 'No answer generated.',
-        sources: res.data.sources || [],
-        sourcesExpanded: false,
-        question: currentQuestion
-      }
-      
-      // Update messages and save to current session
-      setMessages(prev => [...prev, userMessage, assistantMessage])
-      setChatSessions(prev => prev.map(session => 
-        session.id === currentSessionId 
-          ? { ...session, messages: [...session.messages, userMessage, assistantMessage] }
-          : session
+      setMessages(prev => [...prev, userMsg, asst])
+      setChatSessions(prev => prev.map(s =>
+        s.id === currentSessionId ? { ...s, messages: [...s.messages, userMsg, asst] } : s
       ))
-      
-      // Auto-rename session based on first message
-      const currentSession = chatSessions.find(s => s.id === currentSessionId)
-      if (currentSession && currentSession.messages.length === 0) {
-        const newName = currentQuestion.slice(0, 30) + (currentQuestion.length > 30 ? '...' : '')
-        setChatSessions(prev => prev.map(s => 
-          s.id === currentSessionId ? { ...s, name: newName } : s
+      const session = chatSessions.find(s => s.id === currentSessionId)
+      if (session && session.messages.length === 0) {
+        setChatSessions(prev => prev.map(s =>
+          s.id === currentSessionId ? { ...s, name: q.slice(0, 30) + (q.length > 30 ? '...' : '') } : s
         ))
       }
     } catch (err: any) {
-      const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: 'Error: ' + (err.response?.data?.detail || err.message)
-      }
-      setMessages(prev => [...prev, userMessage, errorMessage])
-      setChatSessions(prev => prev.map(session => 
-        session.id === currentSessionId 
-          ? { ...session, messages: [...session.messages, userMessage, errorMessage] }
-          : session
-      ))
-    } finally {
-      setLoading(false)
-    }
+      setMessages(prev => [...prev, userMsg, {
+        id: (Date.now() + 1).toString(), role: 'assistant',
+        content: 'Error: ' + (err.response?.data?.detail || err.message),
+      }])
+    } finally { setLoading(false) }
   }
 
-  const toggleSources = (messageId: string) => {
-    setMessages(prev => prev.map(msg => 
-      msg.id === messageId 
-        ? { ...msg, sourcesExpanded: !msg.sourcesExpanded }
-        : msg
-    ))
-  }
-
-  const highlightText = (text: string, query: string) => {
-    if (!query || !text) return text
+  const fetchMonitor = async () => {
+    setMonLoading(true)
     try {
-      const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const regex = new RegExp(`(${escapedQuery})`, 'gi')
-      return text.replace(regex, '<mark class="bg-yellow-300 text-gray-900 px-1 rounded font-semibold">$1</mark>')
-    } catch (e) {
-      return text
-    }
-  }
-
-  const deduplicateSources = (sources: { content: string; score?: number | null; file_name?: string | null; page_label?: string | null }[]) => {
-    const grouped = new Map<string, { content: string; score?: number | null; file_name?: string | null; page_labels: string[] }>()
-    
-    sources.forEach(source => {
-      const fileName = source.file_name || 'Unknown'
-      if (!grouped.has(fileName)) {
-        grouped.set(fileName, {
-          content: source.content,
-          score: source.score,
-          file_name: source.file_name,
-          page_labels: []
-        })
-      }
-      if (source.page_label && !grouped.get(fileName)!.page_labels.includes(source.page_label)) {
-        grouped.get(fileName)!.page_labels.push(source.page_label)
-      }
-    })
-    
-    return Array.from(grouped.values()).map(item => ({
-      content: item.content,
-      score: item.score,
-      file_name: item.file_name,
-      page_label: item.page_labels.length > 0 ? item.page_labels.sort((a, b) => {
-        const numA = parseInt(a.replace(/\D/g, '')) || 0
-        const numB = parseInt(b.replace(/\D/g, '')) || 0
-        return numA - numB
-      }).join(', ') : null
-    }))
-  }
-
-  const clearChat = () => {
-    setMessages([])
+      const [s, q] = await Promise.all([
+        axiosInstance.get('/api/monitoring/summary?hours=24'),
+        axiosInstance.get('/api/monitoring/queries?limit=10'),
+      ])
+      setMonSummary(s.data); setRecentQueries(q.data.queries || [])
+    } catch {} finally { setMonLoading(false) }
   }
 
   const createNewChat = () => {
-    const newSession: ChatSession = {
-      id: Date.now().toString(),
-      name: 'New Chat',
-      messages: [],
-      createdAt: Date.now()
-    }
-    setChatSessions(prev => [newSession, ...prev])
-    setCurrentSessionId(newSession.id)
-    setMessages([])
+    const newS: ChatSession = { id: Date.now().toString(), name: 'New Chat', messages: [], createdAt: Date.now() }
+    setChatSessions(prev => [newS, ...prev]); setCurrentSessionId(newS.id); setMessages([])
   }
 
-  const switchSession = (sessionId: string) => {
-    setCurrentSessionId(sessionId)
-    const session = chatSessions.find(s => s.id === sessionId)
-    if (session) {
-      setMessages(session.messages)
-    }
+  const switchSession = (id: string) => {
+    setCurrentSessionId(id)
+    const s = chatSessions.find(x => x.id === id)
+    if (s) setMessages(s.messages)
   }
 
-  const renameSession = (sessionId: string, newName: string) => {
-    setChatSessions(prev => prev.map(s => 
-      s.id === sessionId ? { ...s, name: newName } : s
-    ))
-    setEditingSessionId(null)
-    setEditingSessionName('')
-  }
-
-  const deleteSession = (sessionId: string) => {
+  const deleteSession = (id: string) => {
     if (chatSessions.length <= 1) return
-    setChatSessions(prev => prev.filter(s => s.id !== sessionId))
-    if (currentSessionId === sessionId) {
-      const remaining = chatSessions.filter(s => s.id !== sessionId)
-      setCurrentSessionId(remaining[0].id)
-      setMessages(remaining[0].messages)
+    setChatSessions(prev => prev.filter(s => s.id !== id))
+    if (currentSessionId === id) {
+      const rem = chatSessions.filter(s => s.id !== id)
+      setCurrentSessionId(rem[0].id); setMessages(rem[0].messages)
     }
   }
 
-  const startEditingSession = (sessionId: string, currentName: string) => {
-    setEditingSessionId(sessionId)
-    setEditingSessionName(currentName)
+  const highlightText = (text: string, query: string, answerWords?: string[]) => {
+    if (!text) return text
+    try {
+      const terms: string[] = []
+      if (query) terms.push(query)
+      const skip = new Set(['the','is','at','which','on','a','an','in','to','for','of','and','or',
+        'do','does','did','what','when','where','why','how','who','we','you','i','it','its',
+        'that','this','with','be','are','was','not','no','but','about','into','up','out',
+        'all','can','just','also','very','too','has','had','have'])
+      if (answerWords) for (const w of answerWords) if (w.length > 3 && !skip.has(w.toLowerCase())) terms.push(w)
+      terms.sort((a, b) => b.length - a.length)
+      let r = text
+      for (const t of terms) r = r.replace(new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'),
+        '<mark class="bg-yellow-300 text-gray-900 px-1 rounded font-semibold">$1</mark>')
+      return r
+    } catch { return text }
   }
 
+  const deduplicateSources = (sources: any[]) =>
+    sources.map((s, i) => ({
+      content: s.content || '', score: s.score,
+      file_name: s.file_name ? `${s.file_name} (chunk ${i + 1})` : `chunk ${i + 1}`,
+      page_label: s.page_label || null,
+    }))
+
+  // ── Render ──
   return (
-    <div className="flex h-screen bg-gradient-to-br from-gray-50 to-gray-100 text-gray-900">
-      {/* Mobile Menu Overlay */}
-      {mobileMenuOpen && (
-        <div 
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
+    <div className="flex h-screen bg-white">
+      {/* ── Backdrop (mobile only) ── */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/30 z-30 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      {/* Sidebar */}
-      <div className={`${sidebarOpen ? 'w-80' : 'w-0'} ${mobileMenuOpen ? 'fixed' : 'relative'} flex-shrink-0 transition-all duration-300 bg-white border-r border-gray-200 overflow-hidden shadow-lg z-50 lg:z-0 h-full`}>
-        <div className="h-full flex flex-col p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h1 className="text-2xl font-bold text-gray-900">RAG Chat</h1>
-            <button 
-              onClick={() => {
-                setSidebarOpen(false)
-                setMobileMenuOpen(false)
-              }} 
-              className="p-2 hover:bg-gray-100 rounded-lg transition"
-            >
-              <X size={20} className="text-gray-600" />
-            </button>
-          </div>
+      {/* ── Sidebar: Chat sessions only ── */}
+      <aside className={`
+        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+        lg:translate-x-0 lg:relative
+        fixed lg:static inset-y-0 left-0 z-40 w-72
+        flex-shrink-0 transition-all duration-200 bg-gray-50 border-r border-gray-200 flex flex-col shadow-2xl lg:shadow-none
+      `}>
+        <div className="p-3 border-b border-gray-200 flex items-center justify-between flex-shrink-0">
+          <h1 className="text-sm font-bold text-gray-900">RAGFlow</h1>
+          <button onClick={() => setSidebarOpen(false)} className="p-1.5 hover:bg-gray-200 rounded-lg"><X size={16} className="text-gray-400" /></button>
+        </div>
 
-          <button 
-            onClick={createNewChat} 
-            className="flex items-center gap-3 w-full p-4 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white hover:from-blue-700 hover:to-blue-800 transition mb-6 font-medium shadow-md hover:shadow-lg"
-          >
-            <Plus size={18} />
-            <span className="text-sm">New Chat</span>
+        <div className="p-3">
+          <button onClick={createNewChat} className="flex items-center gap-2 w-full px-3 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg text-sm text-gray-700 transition shadow-sm">
+            <Plus size={16} /> New Chat
           </button>
+        </div>
 
-          {/* Chat Sessions */}
-          <div className="flex-1 overflow-y-auto mb-6 space-y-2">
-            {chatSessions.map((session) => (
-              <div
-                key={session.id}
-                className={`group relative rounded-xl transition ${
-                  currentSessionId === session.id 
-                    ? 'bg-blue-50 border border-blue-200' 
-                    : 'hover:bg-gray-100 border border-transparent'
-                }`}
-              >
-                {editingSessionId === session.id ? (
-                  <div className="p-3">
-                    <input
-                      type="text"
-                      value={editingSessionName}
-                      onChange={(e) => setEditingSessionName(e.target.value)}
-                      onBlur={() => renameSession(session.id, editingSessionName)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') renameSession(session.id, editingSessionName)
-                        if (e.key === 'Escape') {
-                          setEditingSessionId(null)
-                          setEditingSessionName('')
-                        }
-                      }}
-                      className="w-full px-2 py-1 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                      autoFocus
-                    />
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => switchSession(session.id)}
-                    className="w-full p-3 text-left flex items-center gap-3"
-                  >
-                    <MessageSquare size={16} className={currentSessionId === session.id ? 'text-blue-600' : 'text-gray-400'} />
-                    <span className={`text-sm font-medium truncate flex-1 ${
-                      currentSessionId === session.id ? 'text-blue-900' : 'text-gray-700'
-                    }`}>
-                      {session.name}
-                    </span>
-                  </button>
-                )}
-                
-                {/* Edit/Delete buttons */}
-                {editingSessionId !== session.id && (
-                  <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                    <button
-                      onClick={() => startEditingSession(session.id, session.name)}
-                      className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    {chatSessions.length > 1 && (
-                      <button
-                        onClick={() => deleteSession(session.id)}
-                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+        <nav className="flex-1 overflow-y-auto px-2 space-y-0.5 pb-4">
+          {chatSessions.map(s => (
+            <div key={s.id} className={`group flex items-center rounded-lg ${s.id === currentSessionId ? 'bg-blue-100' : 'hover:bg-gray-100'}`}>
+              {editingSessionId === s.id ? (
+                <input type="text" value={editingSessionName}
+                  onChange={e => setEditingSessionName(e.target.value)}
+                  onBlur={() => { setChatSessions(prev => prev.map(x => x.id === s.id ? { ...x, name: editingSessionName } : x)); setEditingSessionId(null) }}
+                  onKeyDown={e => { if (e.key === 'Enter') { setChatSessions(prev => prev.map(x => x.id === s.id ? { ...x, name: editingSessionName } : x)); setEditingSessionId(null) } }}
+                  className="flex-1 px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg outline-none" autoFocus />
+              ) : (
+                <button onClick={() => { switchSession(s.id); if (window.innerWidth < 1024) setSidebarOpen(false) }} className="flex-1 text-left truncate px-3 py-2 text-sm text-gray-700">{s.name}</button>
+              )}
+              {editingSessionId !== s.id && (
+                <div className="hidden group-hover:flex items-center pr-1 gap-0.5">
+                  <button onClick={() => { setEditingSessionId(s.id); setEditingSessionName(s.name) }} className="p-1 hover:bg-gray-200 rounded text-gray-400"><Pencil size={13} /></button>
+                  {chatSessions.length > 1 && (
+                    <button onClick={() => deleteSession(s.id)} className="p-1 hover:bg-gray-200 rounded text-gray-400"><X size={13} /></button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      {/* ── Main ── */}
+      <div className="flex-1 flex flex-col min-w-0 max-w-full">
+        {/* Header */}
+        <header className="flex items-center justify-between px-3 lg:px-4 py-2.5 border-b border-gray-200 bg-white flex-shrink-0">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1.5 hover:bg-gray-100 rounded-lg">
+              <Menu size={18} className="text-gray-500" />
+            </button>
+            <span className="text-sm font-medium text-gray-500 hidden sm:block">RAG Assistant</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={`flex items-center gap-1.5 text-xs ${ragReady ? 'text-green-600' : 'text-yellow-600'}`}>
+              <span className={`w-2 h-2 rounded-full ${ragReady ? 'bg-green-500' : 'bg-yellow-500'}`} />
+              <span className="hidden sm:inline">{ragReady ? 'Ready' : 'Building...'}</span>
+            </span>
+            <button onClick={createNewChat} className="p-1.5 hover:bg-gray-100 rounded-lg"><Plus size={18} className="text-gray-500" /></button>
+          </div>
+        </header>
+
+        {/* Messages */}
+        <main className="flex-1 overflow-y-auto px-4 lg:px-8 py-4 lg:py-6 w-full">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-center px-4">
+              <div className="w-14 h-14 bg-gradient-to-br from-blue-50 to-blue-100 rounded-2xl flex items-center justify-center mb-4">
+                <MessageSquare size={28} className="text-blue-600" />
+              </div>
+              <h2 className="text-lg font-semibold text-gray-900 mb-1">Ask about your documents</h2>
+              <p className="text-sm text-gray-500">Upload a document, build the index, then start asking.</p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {messages.map(msg => (
+                <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-[85%] lg:max-w-2xl ${msg.role === 'user'
+                    ? 'bg-blue-600 text-white rounded-2xl rounded-br-sm px-4 py-3'
+                    : 'bg-gray-50 text-gray-900 rounded-2xl rounded-bl-sm px-4 py-3'}`}>
+                    <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                    {msg.sources && msg.sources.length > 0 && (
+                      <>
+                        <button onClick={() => setMessages(prev => prev.map(m => m.id === msg.id ? { ...m, sourcesExpanded: !m.sourcesExpanded } : m))}
+                          className="flex items-center gap-1 mt-2 text-xs font-medium text-gray-500 hover:text-gray-700">
+                          Sources ({deduplicateSources(msg.sources).length})
+                          <ChevronDown size={14} className={`transition ${msg.sourcesExpanded ? 'rotate-180' : ''}`} />
+                        </button>
+                        {msg.sourcesExpanded && (
+                          <div className="mt-2 space-y-2">
+                            {deduplicateSources(msg.sources).map((s, i) => (
+                              <div key={i} className="bg-white border border-gray-200 rounded-xl p-3">
+                                <div className="flex items-center justify-between mb-1.5">
+                                  <span className="text-xs font-medium text-gray-700 truncate max-w-[150px] lg:max-w-[200px]">{s.file_name}</span>
+                                  {s.score != null && <span className="text-xs text-gray-400">{s.score.toFixed(3)}</span>}
+                                </div>
+                                <div className="text-xs text-gray-600 leading-relaxed max-h-32 overflow-y-auto"
+                                  dangerouslySetInnerHTML={{
+                                    __html: highlightText(s.content, msg.question || '',
+                                      msg.role === 'assistant' ? msg.content.split(/\s+/) : [])
+                                  }} />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
-                )}
-              </div>
-            ))}
+                </div>
+              ))}
+              {loading && (
+                <div className="flex justify-start">
+                  <div className="bg-gray-50 rounded-2xl rounded-bl-sm px-4 py-3"><Loader2 size={20} className="animate-spin text-gray-400" /></div>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+          )}
+        </main>
+
+        {/* Build progress bar */}
+        {buildMessage !== 'Idle' && buildMessage !== 'Build complete' && buildProgress > 0 && buildProgress < 100 && (
+          <div className="h-1 bg-gray-100 flex-shrink-0">
+            <div className="h-full bg-blue-600 transition-all" style={{ width: `${buildProgress}%` }} />
+          </div>
+        )}
+
+        {/* ── Bottom bar ── */}
+        <div className="border-t border-gray-200 bg-white flex-shrink-0">
+          {/* Action buttons row */}
+          <div className="flex items-center gap-1 px-3 lg:px-4 pt-2 pb-1 max-w-3xl mx-auto w-full">
+            <button onClick={() => { setShowUpload(!showUpload); setShowSettings(false); setShowMonitor(false) }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-gray-100 text-xs text-gray-500">
+              <Upload size={15} /> <span className="hidden sm:inline">Files</span>
+              {files.length > 0 && <span className="bg-blue-100 text-blue-700 rounded-full px-1.5 py-0.5 text-[10px] font-medium">{files.length}</span>}
+            </button>
+            <div className="flex-1" />
+            <button onClick={() => { setShowSettings(!showSettings); setShowMonitor(false); setShowUpload(false) }}
+              className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400"><Settings size={16} /></button>
+            <button onClick={() => { setShowMonitor(!showMonitor); setShowSettings(false); setShowUpload(false); if (!showMonitor) fetchMonitor() }}
+              className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400"><BarChart3 size={16} /></button>
           </div>
 
-          {/* Upload Section */}
-          <div className="mb-6">
-            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Upload size={16} />
-              Documents
-            </h2>
-            
-            <div
-              onDragOver={() => setDragOver(true)}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={handleDrop}
-              className={`border-2 border-dashed rounded-2xl p-4 text-center transition-all cursor-pointer ${
-                dragOver ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50 hover:border-gray-400'
-              }`}
-            >
-              <div className="flex flex-col items-center gap-2">
-                <Upload size={24} className="text-gray-400" />
-                <p className="text-xs text-gray-600">Drag files here</p>
-                <input
-                  type="file"
-                  multiple
-                  onChange={(e) => e.currentTarget.files && uploadFiles(e.currentTarget.files)}
-                  className="hidden"
-                  id="file-input"
-                />
-                <label htmlFor="file-input" className="text-xs text-blue-600 hover:text-blue-700 cursor-pointer font-medium">
-                  Browse Files
-                </label>
-              </div>
-            </div>
-
-            {files.length > 0 && (
-              <div className="mt-3">
-                <button
-                  onClick={() => setFilesExpanded(!filesExpanded)}
-                  className="flex items-center gap-2 w-full p-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition"
-                >
-                  {filesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  <span>Files ({files.length})</span>
-                </button>
-                {filesExpanded && (
-                  <div className="mt-2 space-y-2 max-h-32 overflow-y-auto">
-                    {files.map((f) => (
-                      <div key={f} className="flex items-center justify-between bg-gray-100 p-2 rounded-lg text-xs hover:bg-gray-200 transition group">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <FileText size={14} className="text-gray-500 flex-shrink-0" />
-                          <span className="truncate text-gray-700">{f}</span>
-                        </div>
-                        <button 
-                          onClick={() => deleteFile(f)} 
-                          className="text-gray-400 hover:text-red-500 transition opacity-0 group-hover:opacity-100 flex-shrink-0"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+          {/* Input row */}
+          <div className="relative px-3 lg:px-4 pb-3 max-w-3xl mx-auto w-full">
+            {/* Upload popover */}
+            <Popover open={showUpload} onClose={() => setShowUpload(false)} title="Documents">
+              <div className="space-y-3">
+                <div className="border-2 border-dashed border-gray-300 rounded-xl p-4 text-center cursor-pointer hover:border-gray-400"
+                  onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.files) uploadFiles(e.dataTransfer.files) }}>
+                  <Upload size={24} className="mx-auto mb-2 text-gray-400" />
+                  <p className="text-xs text-gray-500 mb-1">Drag or tap to browse</p>
+                  <input type="file" multiple
+                    onChange={e => { if (e.currentTarget.files) { uploadFiles(e.currentTarget.files); e.currentTarget.value = '' } }}
+                    className="hidden" id="file-input" />
+                  <label htmlFor="file-input" className="text-xs text-blue-600 cursor-pointer font-medium">Browse</label>
+                </div>
+                {files.length > 0 && (
+                  <div className="max-h-32 overflow-y-auto space-y-1">
+                    {files.map(f => (
+                      <div key={f} className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-1.5">
+                        <span className="text-xs text-gray-700 break-all flex-1">{f}</span>
+                        <button onClick={() => deleteFile(f)} className="text-gray-300 hover:text-red-500 ml-2"><Trash2 size={13} /></button>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
-            )}
-          </div>
-
-          {/* Build Section */}
-          <div className="mb-6">
-            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">Build Index</h2>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="relative w-10 h-10">
-                  <svg className="w-10 h-10 -rotate-90" viewBox="0 0 64 64">
-                    <circle cx="32" cy="32" r="28" stroke="#E5E7EB" strokeWidth="8" fill="none" />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r="28"
-                      stroke="#3B82F6"
-                      strokeWidth="8"
-                      fill="none"
-                      strokeLinecap="round"
-                      strokeDasharray={2 * Math.PI * 28}
-                      strokeDashoffset={(1 - buildProgress / 100) * 2 * Math.PI * 28}
-                    />
-                  </svg>
-                  <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-gray-700">
-                    {buildProgress}%
-                  </span>
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs text-gray-600 font-medium">{buildMessage}</p>
-                </div>
-              </div>
-              <button
-                onClick={buildRAG}
-                disabled={loading || files.length === 0}
-                className="w-full p-3 bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-500 rounded-xl text-xs font-medium transition shadow-md hover:shadow-lg"
-              >
-                {loading ? 'Building...' : 'Build Index'}
-              </button>
-            </div>
-          </div>
-
-          {/* Settings */}
-          <div className="mt-auto">
-            <button 
-              onClick={() => setShowSettings(!showSettings)} 
-              className="flex items-center gap-3 w-full p-3 rounded-xl hover:bg-gray-100 transition text-gray-700"
-            >
-              <Settings size={16} />
-              <span className="text-xs font-medium">Settings</span>
-            </button>
-
-            {showSettings && (
-              <div className="mt-3 p-4 bg-gray-100 rounded-xl space-y-3 overflow-hidden">
-                <label className="flex items-center gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useLLM}
-                    onChange={(e) => setUseLLM(e.target.checked)}
-                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600 flex-shrink-0"
-                  />
-                  <span className="text-xs text-gray-700 font-medium flex-1">Use LLM</span>
-                </label>
-                {useLLM && (
-                  <select
-                    value={llmProvider}
-                    onChange={(e) => setLlmProvider(e.target.value)}
-                    className="w-full p-2 bg-white border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none min-w-0"
-                  >
-                    <option value="deepseek">DeepSeek</option>
-                    <option value="gemini">Gemini</option>
-                  </select>
-                )}
-              </div>
-            )}
-
-            {message && (
-              <div className={`mt-3 p-3 rounded-xl text-xs break-words ${
-                message.startsWith('✓') ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'
-              }`}>
-                {message}
-              </div>
-            )}
-
-            <div className="mt-3 flex items-center gap-2 flex-shrink-0">
-              <div className={`w-2 h-2 rounded-full ${ragReady ? 'bg-green-500' : 'bg-yellow-500'}`}></div>
-              <span className="text-xs text-gray-500 font-medium">{ragReady ? 'Ready' : 'Building...'}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col bg-white">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 lg:p-6 border-b border-gray-200 bg-white">
-          <div className="flex items-center gap-3">
-            {!sidebarOpen && (
-              <button 
-                onClick={() => {
-                  setSidebarOpen(true)
-                  setMobileMenuOpen(true)
-                }} 
-                className="p-2 hover:bg-gray-100 rounded-lg transition"
-              >
-                <Menu size={20} className="text-gray-600" />
-              </button>
-            )}
-            <h2 className="font-semibold text-gray-900 text-lg lg:text-xl">RAG Assistant</h2>
-          </div>
-          <button 
-            onClick={clearChat} 
-            className="p-2 hover:bg-gray-100 rounded-lg transition"
-          >
-            <Plus size={20} className="text-gray-600" />
-          </button>
-        </div>
-
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 lg:p-8 space-y-6 lg:space-y-8">
-          {messages.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-full text-center px-4">
-              <div className="w-24 h-24 bg-gradient-to-br from-blue-50 to-blue-100 rounded-full flex items-center justify-center mb-8 shadow-lg">
-                <MessageSquare size={48} className="text-blue-600" />
-              </div>
-              <h3 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-3">How can I help you today?</h3>
-              <p className="text-gray-500 text-base lg:text-lg max-w-lg leading-relaxed">
-                Upload documents, build the index, and ask questions about your content.
-              </p>
-            </div>
-          )}
-
-          {messages.map((msg) => (
-            <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-2xl lg:max-w-3xl ${msg.role === 'user' ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white' : 'bg-gray-100 text-gray-900'} rounded-2xl lg:rounded-3xl px-5 lg:px-7 py-4 lg:py-5 shadow-md`}>
-                <p className="text-sm lg:text-base whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-                {msg.sources && msg.sources.length > 0 && (
-                  <div className={`mt-4 lg:mt-5 pt-4 lg:pt-5 border-t ${msg.role === 'user' ? 'border-blue-500' : 'border-gray-200'}`}>
-                    <button
-                      onClick={() => toggleSources(msg.id)}
-                      className="flex items-center gap-2 w-full text-left"
-                    >
-                      {msg.sourcesExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                      <p className={`text-sm font-semibold ${msg.role === 'user' ? 'text-blue-100' : 'text-gray-500'}`}>Sources ({deduplicateSources(msg.sources).length})</p>
-                    </button>
-                    {msg.sourcesExpanded && (
-                      <div className="mt-4 space-y-3 lg:space-y-4">
-                        {deduplicateSources(msg.sources).map((s, idx) => (
-                          <div key={idx} className={`rounded-xl lg:rounded-2xl p-4 lg:p-5 ${msg.role === 'user' ? 'bg-blue-800' : 'bg-white border border-gray-200 shadow-sm'}`}>
-                            <div className="flex items-center justify-between mb-3">
-                              <div className="flex items-center gap-2">
-                                <span className={`text-sm font-semibold ${msg.role === 'user' ? 'text-blue-100' : 'text-gray-700'}`}>{s.file_name || 'Source'}</span>
-                                {s.page_label && (
-                                  <span className={`text-xs px-2 py-1 rounded ${msg.role === 'user' ? 'bg-blue-700 text-blue-100' : 'bg-gray-200 text-gray-600'}`}>Page {s.page_label}</span>
-                                )}
-                              </div>
-                              {typeof s.score === 'number' && (
-                                <span className={`text-sm ${msg.role === 'user' ? 'text-blue-200' : 'text-gray-500'}`}>{s.score.toFixed(3)}</span>
-                              )}
-                            </div>
-                            <p 
-                              className={`text-sm lg:text-base ${msg.role === 'user' ? 'text-blue-100' : 'text-gray-600'} leading-relaxed`}
-                              dangerouslySetInnerHTML={{ __html: highlightText(s.content, msg.question || '') }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                <button onClick={buildRAG} disabled={loading || files.length === 0}
+                  className="w-full py-2.5 bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-200 disabled:text-gray-400 rounded-lg text-xs font-medium transition">
+                  {loading ? 'Building...' : 'Build Index'}
+                </button>
+                {buildProgress > 0 && buildProgress < 100 && (
+                  <div className="w-full bg-gray-200 rounded-full h-1">
+                    <div className="bg-blue-600 h-1 rounded-full transition-all" style={{ width: `${buildProgress}%` }} />
                   </div>
                 )}
+                {statusMsg && <p className={`text-xs ${statusMsg.startsWith('✓') ? 'text-green-600' : 'text-red-600'}`}>{statusMsg}</p>}
               </div>
-            </div>
-          ))}
+            </Popover>
 
-          {loading && (
-            <div className="flex justify-start">
-              <div className="bg-gray-100 rounded-2xl lg:rounded-3xl px-5 lg:px-7 py-4 lg:py-5 shadow-md">
-                <Loader2 size={24} className="animate-spin text-gray-600" />
+            {/* Settings popover */}
+            <Popover open={showSettings} onClose={() => setShowSettings(false)} title="LLM Settings" right>
+              <div className="space-y-4">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input type="checkbox" checked={useLLM} onChange={e => setUseLLM(e.target.checked)}
+                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
+                  <span className="text-sm text-gray-700">Use LLM for answers</span>
+                </label>
+                {useLLM && (
+                  <select value={llmProvider} onChange={e => setLlmProvider(e.target.value)}
+                    className="w-full p-2 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value="deepseek">DeepSeek ($0.14/M tok)</option>
+                    <option value="gemini">Gemini ($0.15/M tok)</option>
+                    <option value="claude">Claude ($3.00/M tok)</option>
+                  </select>
+                )}
+                <div className="pt-2 text-xs text-gray-400 border-t border-gray-100">
+                  <p className="font-medium text-gray-600 mb-1">Routing</p>
+                  <p>Simple queries → DeepSeek. Complex queries auto-route to the selected model.</p>
+                </div>
               </div>
-            </div>
-          )}
+            </Popover>
 
-          <div ref={messagesEndRef} />
-        </div>
+            {/* Monitoring popover */}
+            <Popover open={showMonitor} onClose={() => setShowMonitor(false)} title="Monitoring" right>
+              {monLoading ? (
+                <div className="flex justify-center py-8"><Loader2 size={20} className="animate-spin text-gray-400" /></div>
+              ) : monSummary ? (
+                <div className="space-y-3 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      ['Queries (24h)', monSummary.total_queries, ''],
+                      ['Avg Latency', `${(monSummary.avg_latency_ms || 0).toFixed(0)}ms`, ''],
+                      ['Avg Cost', `${((monSummary.avg_cost_per_query || 0) * 1000).toFixed(3)}¢`, ''],
+                      ['Confidence', (monSummary.avg_confidence || 0).toFixed(2), ''],
+                    ].map(([label, val]) => (
+                      <div key={label as string} className="bg-gray-50 rounded-lg p-2.5 text-center">
+                        <div className="text-lg font-bold text-gray-900">{val}</div>
+                        <div className="text-gray-500 mt-0.5">{label}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    {['p50', 'p95', 'p99'].map(p => (
+                      <div key={p} className="flex-1 bg-gray-50 rounded-lg p-2 text-center">
+                        <div className="text-sm font-semibold text-gray-900">{((monSummary[`${p}_latency_ms`] || 0)).toFixed(0)}ms</div>
+                        <div className="text-gray-400 text-xs">{p.toUpperCase()}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {monSummary.model_usage && Object.keys(monSummary.model_usage).length > 0 && (
+                    <div>
+                      <p className="font-medium text-gray-700 mb-1.5">Models</p>
+                      {Object.entries(monSummary.model_usage).map(([m, c]: [string, any]) => {
+                        const total = Object.values(monSummary.model_usage).reduce((a: number, b: any) => a + b, 0) as number
+                        return <div key={m} className="flex items-center gap-2 mb-1">
+                          <span className="w-14 text-gray-600 text-xs">{m}</span>
+                          <div className="flex-1 bg-gray-200 rounded-full h-1.5">
+                            <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${total > 0 ? (c as number) / total * 100 : 0}%` }} />
+                          </div>
+                          <span className="text-gray-500 text-xs w-8 text-right">{c as number}</span>
+                        </div>
+                      })}
+                    </div>
+                  )}
+                  {recentQueries.length > 0 && (
+                    <div>
+                      <p className="font-medium text-gray-700 mb-1.5">Recent Queries</p>
+                      {recentQueries.slice(0, 5).map((q, i) => (
+                        <div key={i} className="border-b border-gray-100 pb-1.5 mb-1.5 last:border-0">
+                          <div className="truncate text-gray-900 text-xs font-medium">{q.question}</div>
+                          <div className="flex gap-3 text-xs text-gray-400 mt-0.5">
+                            <span>{q.model_used || '—'}</span>
+                            <span>{q.latency_ms?.toFixed(0)}ms</span>
+                            <span>${(q.cost_usd || 0).toFixed(5)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : <div className="text-center py-6 text-xs text-gray-400">Run queries to see data</div>}
+            </Popover>
 
-        {/* Input */}
-        <div className="p-4 lg:p-6 border-t border-gray-200 bg-white">
-          <div className="max-w-4xl mx-auto">
-            <div className="flex items-center gap-2 lg:gap-3 bg-gray-50 rounded-2xl p-2 lg:p-3 border border-gray-200 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition shadow-sm">
-              <input
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && !loading && sendMessage()}
-                placeholder={!ragReady ? 'Build index first...' : 'Ask about your documents...'}
+            {/* Input */}
+            <div className="flex items-center gap-2 bg-gray-50 rounded-xl border border-gray-200 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition px-3 py-2.5">
+              <input type="text" value={question} onChange={e => setQuestion(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && !loading && sendMessage()}
+                placeholder={!ragReady ? 'Upload files and build the index first...' : 'Ask about your documents...'}
                 disabled={!ragReady || loading}
-                className="flex-1 bg-transparent px-4 lg:px-5 py-3 lg:py-4 text-sm lg:text-base outline-none disabled:opacity-50 text-gray-900 placeholder-gray-400"
-              />
-              <button
-                onClick={sendMessage}
-                disabled={!ragReady || loading || !question.trim()}
-                className="p-3 lg:p-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white hover:from-blue-700 hover:to-blue-800 disabled:bg-gray-300 rounded-xl transition shadow-md hover:shadow-lg"
-              >
-                <Send size={18} />
+                className="flex-1 bg-transparent text-sm outline-none disabled:opacity-50 text-gray-900 placeholder-gray-400" />
+              <button onClick={sendMessage} disabled={!ragReady || loading || !question.trim()}
+                className="p-2 bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-200 disabled:text-gray-400 rounded-lg transition flex-shrink-0">
+                <Send size={16} />
               </button>
             </div>
           </div>

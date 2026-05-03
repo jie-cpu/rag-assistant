@@ -6,10 +6,17 @@ __pycache__/
 .Python
 env/
 venv/
+.venv/
 ENV/
 *.egg-info/
 dist/
 build/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
 
 # IDEs
 .vscode/
@@ -22,13 +29,15 @@ build/
 .env
 .env.local
 .env.*.local
+backend/.env
+frontend/.env.local
 
-# Project specific - temp/cache directories
+# Project specific - uploaded files and caches
 uploaded_files/
 embeddings_cache/
-*.db
-.streamlit/
-.cache/
+
+# Monitoring data (auto-generated query logs)
+data/monitoring/
 
 # OS
 .DS_Store
@@ -36,8 +45,3 @@ Thumbs.db
 
 # Logs
 *.log
-
-# Data files
-documents/
-!documents/.gitkeep
-

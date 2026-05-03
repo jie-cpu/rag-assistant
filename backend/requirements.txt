@@ -1,22 +1,36 @@
+# Production RAG System Dependencies
+# Python 3.11+
+
+# ── Web Framework ──────────────────────────────────────────────
 fastapi==0.104.1
 uvicorn[standard]==0.24.0
 python-multipart==0.0.6
-pypdf==6.10.0
 python-dotenv==1.2.2
+
+# ── RAG Framework ──────────────────────────────────────────────
 llama-index-core==0.14.20
 llama-index-embeddings-huggingface==0.7.0
 llama-index-vector-stores-postgres==0.8.1
-google-generativeai>=0.5.0
-openai>=1.0.0
-psycopg2-binary==2.9.9
-torch==2.5.1
+
+# ── LLM Providers ──────────────────────────────────────────────
+openai>=1.0.0              # DeepSeek, Claude (OpenAI-compatible)
+google-generativeai>=0.5.0 # Gemini
+
+# ── Vector & Database ──────────────────────────────────────────
+psycopg2-binary==2.9.9     # PostgreSQL driver
+sqlalchemy>=2.0.0           # Database ORM
+
+# ── Embedding & Reranking ──────────────────────────────────────
+torch==2.5.1               # PyTorch for cross-encoder
 sentence-transformers>=2.6.1
+transformers>=4.36.0        # Cross-encoder models
+accelerate>=0.25.0          # GPU acceleration for cross-encoder
 
+# ── PDF Processing ─────────────────────────────────────────────
+pypdf==6.10.0
+# Optional PDF libraries (install if needed):
+# pdfplumber>=0.10.0
+# PyMuPDF>=2.0.0
 
-
-
-
-
-
-
-
+# ── Monitoring ─────────────────────────────────────────────────
+# Data is logged as JSONL — no additional dependencies needed

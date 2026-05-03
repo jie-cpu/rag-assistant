@@ -1,0 +1,88 @@
+{
+  "default": {
+    "name": "default",
+    "description": "Default golden dataset for RAG evaluation — sample Q&A pairs for document QA",
+    "qa_pairs": [
+      {
+        "id": "eval-001",
+        "question": "What is the main purpose of this document?",
+        "answer": "The document describes a production-ready Retrieval-Augmented Generation (RAG) system designed for enterprise question-answering over company documentation, featuring hybrid search, cross-encoder reranking, and dual-model routing.",
+        "relevant_doc_ids": ["README.md"],
+        "category": "overview",
+        "notes": "General document understanding question"
+      },
+      {
+        "id": "eval-002",
+        "question": "What embedding model is used in this system?",
+        "answer": "The system uses BAAI/bge-small-en-v1.5 as the embedding model, which produces 384-dimensional vectors optimized for semantic search.",
+        "relevant_doc_ids": ["ARCHITECTURE.md", "README.md"],
+        "category": "technical",
+        "notes": "Technical configuration question"
+      },
+      {
+        "id": "eval-003",
+        "question": "How does the hybrid search work?",
+        "answer": "Hybrid search combines dense vector embeddings (pgvector) with sparse keyword search (PostgreSQL full-text search) using Reciprocal Rank Fusion (RRF). Vector search contributes 70% weight and keyword search contributes 30% weight by default, fusing results using the RRF formula: score = sum(weight / (k + rank)).",
+        "relevant_doc_ids": ["backend/app/services/hybrid_retriever.py"],
+        "category": "technical",
+        "notes": "Architecture question about hybrid retrieval"
+      },
+      {
+        "id": "eval-004",
+        "question": "What LLM providers are supported?",
+        "answer": "The system supports three LLM providers: DeepSeek (via OpenAI-compatible API), Google Gemini (via generativeai SDK), and Anthropic Claude (via API). DeepSeek is configured as the cheap default model, while Gemini/Claude serve as powerful models for complex queries.",
+        "relevant_doc_ids": ["README.md", "backend/app/services/rag_service.py"],
+        "category": "technical",
+        "notes": "Feature question about LLM support"
+      },
+      {
+        "id": "eval-005",
+        "question": "What is the total monthly infrastructure cost?",
+        "answer": "The total monthly infrastructure cost is approximately $2,070. This includes: $510 for 2 EKS nodes (t3.medium), $200 for an RDS PostgreSQL db.t3.medium instance, $300 for GPU spot instances for reranking, $60 for ECR storage, $1,000 for LLM API costs at 10K queries/day, and variable data transfer costs.",
+        "relevant_doc_ids": ["INFRASTRUCTURE_COST.md"],
+        "category": "cost",
+        "notes": "Cost analysis question"
+      },
+      {
+        "id": "eval-006",
+        "question": "How is answer confidence measured?",
+        "answer": "Answer confidence is computed from four factors: (1) top-1 reranker score (40% weight), (2) score gap between top-1 and top-2 results (20%), (3) number of relevant sources (20%), and (4) consistency of top-3 reranker scores (20%). Results are labeled as high (>=0.7), medium (>=0.35), or low (<0.35) confidence.",
+        "relevant_doc_ids": ["backend/app/services/query_router.py"],
+        "category": "technical",
+        "notes": "Algorithm question about confidence scoring"
+      },
+      {
+        "id": "eval-007",
+        "question": "What is the dual-model routing strategy?",
+        "answer": "The dual-model routing strategy evaluates query complexity using factors like length, analytical indicators, domain terms, and multi-part structure. Simple queries are routed to the cheap model (DeepSeek at $0.14/M tokens), while complex queries (complexity score > 0.6) or low-confidence retrievals are routed to the powerful model (Gemini/Claude at $3-15/M tokens).",
+        "relevant_doc_ids": ["backend/app/services/query_router.py"],
+        "category": "technical",
+        "notes": "Architecture question about routing"
+      },
+      {
+        "id": "eval-008",
+        "question": "What metrics are used for evaluation?",
+        "answer": "The evaluation framework computes precision@k, recall@k, MRR (Mean Reciprocal Rank), MAP (Mean Average Precision), and answer relevance via LLM-as-judge. The LLM judge scores answers from 0-10 on correctness, completeness, conciseness, and grounding against golden Q&A pairs.",
+        "relevant_doc_ids": ["backend/app/evaluation/metrics.py", "backend/app/evaluation/llm_judge.py"],
+        "category": "evaluation",
+        "notes": "Evaluation methodology question"
+      },
+      {
+        "id": "eval-009",
+        "question": "How is production monitoring implemented?",
+        "answer": "Production monitoring logs every query with telemetry including latency (total, retrieval, LLM), token usage, cost per query, retrieval scores, and model used. Data is stored as daily JSONL files and aggregated on-demand to provide p50/p95/p99 latency, average cost, model usage distribution, confidence distribution, and average retrieval scores.",
+        "relevant_doc_ids": ["backend/app/services/monitor.py"],
+        "category": "monitoring",
+        "notes": "Observability question"
+      },
+      {
+        "id": "eval-010",
+        "question": "What chunking strategy is used for documents?",
+        "answer": "Documents are chunked into 512-token segments with 50-token overlap. When enabled, semantic chunking splits at sentence boundaries for more coherent chunks. PDFs are automatically preprocessed using a chain of extraction methods (pdfplumber, PyMuPDF, pypdf) before chunking.",
+        "relevant_doc_ids": ["backend/app/config.py", "backend/app/services/rag_service.py"],
+        "category": "technical",
+        "notes": "Document processing question"
+      }
+    ]
+  }
+}
