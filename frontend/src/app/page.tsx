@@ -8,7 +8,11 @@ import {
   BarChart3, Pencil,
 } from 'lucide-react'
 
-const axiosInstance = axios.create({ baseURL: 'http://localhost:8000', timeout: 0 })
+const apiBaseUrlRaw = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+const apiBaseUrl = typeof window !== 'undefined' && window.location.protocol === 'https:'
+  ? apiBaseUrlRaw.replace(/^http:\/\//, 'https://')
+  : apiBaseUrlRaw
+const axiosInstance = axios.create({ baseURL: apiBaseUrl, timeout: 0 })
 
 interface Message {
   id: string; role: 'user' | 'assistant'; content: string

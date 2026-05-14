@@ -28,6 +28,7 @@ async def upload_file(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("")
 @router.get("/")
 async def list_files():
     """List uploaded files"""

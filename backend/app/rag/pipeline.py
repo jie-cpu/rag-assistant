@@ -59,16 +59,21 @@ class RAGPipeline:
     def __init__(self):
         self._embed_model = None
         self._hybrid_retriever = None
-        self._reranker = CrossEncoderReranker()
-        self._query_router = QueryRouter()
-        self._confidence_scorer = ConfidenceScorer()
-        self._monitor = Monitor()
-        self._init_settings()
+        self._reranker = None
+        self._query_router = None
+        self._confidence_scorer = None
+        self._monitor = None
+        # Don't initialize settings here - do it lazily
+        self._settings_initialized = False
 
     def _init_settings(self):
+        if self._settings_initialized:
+            return
         Settings.embed_model = resolve_embed_model(f"local:{settings.EMBEDDING_MODEL}")
         Settings.chunk_size = settings.CHUNK_SIZE
         Settings.chunk_overlap = settings.CHUNK_OVERLAP
+        Settings.embed_batch_size = 256  # process 256 chunks per batch for ~10x faster embedding
+        self._settings_initialized = True
 
     def _get_embed_model(self):
         if not self._embed_model:
@@ -77,8 +82,29 @@ class RAGPipeline:
 
     def _get_hybrid_retriever(self):
         if not self._hybrid_retriever:
+            self._init_settings()
             self._hybrid_retriever = HybridRetriever(embed_model=self._get_embed_model())
         return self._hybrid_retriever
+
+    def _get_reranker(self):
+        if not self._reranker:
+            self._reranker = CrossEncoderReranker()
+        return self._reranker
+
+    def _get_query_router(self):
+        if not self._query_router:
+            self._query_router = QueryRouter()
+        return self._query_router
+
+    def _get_confidence_scorer(self):
+        if not self._confidence_scorer:
+            self._confidence_scorer = ConfidenceScorer()
+        return self._confidence_scorer
+
+    def _get_monitor(self):
+        if not self._monitor:
+            self._monitor = Monitor()
+        return self._monitor
 
     # ── Build Index ─────────────────────────────────────────
 
@@ -150,12 +176,33 @@ class RAGPipeline:
         _report(65, "Building vector index")
 
         if settings.USE_POSTGRES:
-            vector_store = PGVectorStore.from_params(
-                database=settings.POSTGRES_DB, host=settings.POSTGRES_HOST,
-                port=settings.POSTGRES_PORT, user=settings.POSTGRES_USER,
-                password=settings.POSTGRES_PASSWORD, table_name="rag_documents",
-                embed_dim=settings.EMBEDDING_DIM,
-            )
+            # pgvector_store constructs the URL as user:pass@host:port/db
+            # which doesn't work with Cloud SQL Unix sockets. Build the
+            # proper connection string ourselves when using /cloudsql/ paths.
+            if settings.POSTGRES_HOST.startswith("/cloudsql/"):
+                conn_str = (
+                    f"postgresql+psycopg2://{settings.POSTGRES_USER}:"
+                    f"{settings.POSTGRES_PASSWORD}@/{settings.POSTGRES_DB}"
+                    f"?host={settings.POSTGRES_HOST}"
+                )
+                async_conn_str = (
+                    f"postgresql+asyncpg://{settings.POSTGRES_USER}:"
+                    f"{settings.POSTGRES_PASSWORD}@/{settings.POSTGRES_DB}"
+                    f"?host={settings.POSTGRES_HOST}"
+                )
+                vector_store = PGVectorStore.from_params(
+                    connection_string=conn_str,
+                    async_connection_string=async_conn_str,
+                    table_name="rag_documents",
+                    embed_dim=settings.EMBEDDING_DIM,
+                )
+            else:
+                vector_store = PGVectorStore.from_params(
+                    database=settings.POSTGRES_DB, host=settings.POSTGRES_HOST,
+                    port=settings.POSTGRES_PORT, user=settings.POSTGRES_USER,
+                    password=settings.POSTGRES_PASSWORD, table_name="rag_documents",
+                    embed_dim=settings.EMBEDDING_DIM,
+                )
             index = VectorStoreIndex.from_documents(
                 documents,
                 storage_context=StorageContext.from_defaults(vector_store=vector_store),
@@ -191,17 +238,17 @@ class RAGPipeline:
             return self._empty("No relevant documents found.", retrieval_ms, start)
 
         # Phase 2: Rerank
-        reranked = self._reranker.rerank(question, [{
+        reranked = self._get_reranker().rerank(question, [{
             "content": r.content, "file_name": r.file_name, "page_label": r.page_label,
             "score": r.rrf_score if r.method == "hybrid" else r.vector_score,
         } for r in results], top_k=settings.RERANKER_TOP_K)
         reranker_scores = [r.get("reranker_score", 0.0) for r in reranked]
 
         # Phase 3: Confidence
-        confidence, conf_label = self._confidence_scorer.compute(reranker_scores, len(reranked))
+        confidence, conf_label = self._get_confidence_scorer().compute(reranker_scores, len(reranked))
 
         # Phase 4: Route
-        model_used, complexity, route_reason = self._query_router.route(
+        model_used, complexity, route_reason = self._get_query_router().route(
             query=question, requested_provider=llm_provider, reranker_scores=reranker_scores,
         )
 
@@ -242,7 +289,7 @@ class RAGPipeline:
         } for i, r in enumerate(reranked[:top_k])]
 
         # Phase 6: Monitor
-        self._monitor.log_query(QueryTelemetry(
+        self._get_monitor().log_query(QueryTelemetry(
             timestamp=datetime.utcnow().isoformat(),
             question=question, mode=mode, model_used=model_used,
             confidence=confidence, confidence_label=conf_label,

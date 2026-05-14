@@ -22,32 +22,21 @@ app = FastAPI(
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 app.include_router(router)
 
+# Create upload/cache directories
 settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+settings.EMBEDDINGS_CACHE.mkdir(parents=True, exist_ok=True)
+
+# Monitoring singleton
 _monitor = Monitor()
 
 
 @app.get("/api/health")
 async def health():
-    from .api.endpoints.build import _rag_index
-    pipeline = build_module.get_pipeline()
-
-    retriever_info = {"hybrid_search": settings.HYBRID_SEARCH_ENABLED}
-    try:
-        hybrid = pipeline._get_hybrid_retriever()
-        retriever_info["db_info"] = hybrid.get_table_info()
-    except Exception as e:
-        retriever_info["db_info"] = {"available": False, "error": str(e)}
-
+    # Lightweight health check for Cloud Run (no database required)
     return {
         "status": "ok",
         "version": settings.APP_VERSION,
-        "rag_ready": _rag_index is not None,
-        "hybrid_search": settings.HYBRID_SEARCH_ENABLED,
-        "routing_enabled": settings.ROUTING_ENABLED,
-        "embedding_model": settings.EMBEDDING_MODEL,
-        "confidence_threshold": settings.CONFIDENCE_THRESHOLD,
-        "monitoring_enabled": settings.MONITORING_ENABLED,
-        "retriever": retriever_info,
+        "app_name": settings.APP_NAME,
     }
 
 

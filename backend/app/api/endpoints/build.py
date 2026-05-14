@@ -68,6 +68,8 @@ async def build_rag_index():
         _build_status, _build_message = "idle", "Build failed"
         raise
     except Exception as e:
+        import traceback
+        logger.error(f"Build failed: {e}\n{traceback.format_exc()}")
         _build_status, _build_message = "idle", f"Build failed: {e}"
         raise HTTPException(status_code=500, detail=str(e))
 
